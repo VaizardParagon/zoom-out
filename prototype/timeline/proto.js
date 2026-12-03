@@ -1,7 +1,8 @@
 /* ===== PROTOTYPE: Timeline view. Throwaway code, added to a copy of the template by prototype/timeline/make.mjs. =====
-   ?variant=G|H|B|D picks a variant, ?meetings=off shows a project with no meeting notes.
-   G and H are the hybrids of B and D that round 2 asked for. A, the phase stepper, was dropped after round 1.
-   E, F and C, the variants with a calendar, are out of the switcher but still open with ?variant=E, F or C.
+   Round 3: Harvey picked H, the logbook beside one moment, and asked for its left side as the 21st.dev stepper with
+   groups that open in place. ?groups=week groups by week, the default groups by phase. ?meetings=off shows a project
+   with no meeting notes. B and D, the parents of H, stay in the switcher. L is H with the plain list it had before.
+   L, G, E, F and C are out of the switcher but still open with ?variant=.
    Reads M.timeline (phases, events, weeks, end) plus what the map already holds: people's work trails, history, features. */
 (function timelinePrototype() {
   const TLD = M.timeline; if (!TLD) return;
@@ -16,11 +17,11 @@
   pg.insertBefore(sec, pg.querySelector('footer'));
   const host = sec.querySelector('#tl');
 
-  const KEYS = ['G', 'H', 'B', 'D'], OLD = ['E', 'F', 'C'];
-  const NAMES = { G: 'B + D: a logbook you step through', H: 'B + D: logbook beside one moment', B: 'Logbook', D: 'One moment at a time',
+  const KEYS = ['H', 'B', 'D'], OLD = ['L', 'G', 'E', 'F', 'C'];
+  const NAMES = { H: 'Stepper beside one moment', B: 'Logbook', D: 'One moment at a time', L: 'H with the plain list', G: 'A logbook you step through',
     E: 'Calendar over logbook', F: 'Calendar, list, stage', C: 'Lanes on a calendar' };
-  const qs = new URLSearchParams(location.search), qv = (qs.get('variant') || 'G').toUpperCase();
-  const S = { v: KEYS.concat(OLD).includes(qv) ? qv : 'G', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
+  const qs = new URLSearchParams(location.search), qv = (qs.get('variant') || 'H').toUpperCase();
+  const S = { groupBy: qs.get('groups') === 'week' ? 'week' : 'phase', open: null, auto: true, v: KEYS.concat(OLD).includes(qv) ? qv : 'H', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
   const T = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
   const short = iso => day(iso).replace(/ \d{4}$/, '');
   const days = (a, b) => Math.round((T(b) - T(a)) / 864e5);
@@ -138,6 +139,37 @@
     return `${top}<div class="tlf"><div class="tlf-list">${list}</div><div class="tlf-main"><div class="tle-step">${nav()}${lg}</div>${stage(X.mo[S.mo])}</div></div>`;
   }
 
+  /* H. The pick of round 2, with its left side redrawn: the 21st.dev stepper in its own field. A step is one moment or a
+     group of moments. A group opens in place and one group is open at a time, so the field stays short. */
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  function groups() {
+    const nodes = []; let cur = null;
+    const item = m => ({ i: m.i, kind: m.kind, date: short(m.date), title: m.title, note: (m.agreed || []).length ? m.agreed.length + ' agreed' : m.kind === 'forecast' ? 'assumption' : '' });
+    X.mo.forEach(m => {
+      if (m.kind === 'now') { cur = null; nodes.push({ key: 'now', title: 'Now', desc: day(NOWD), state: 'now', single: item(m), items: [] }); return; }
+      if (m.kind === 'finish') { cur = null; nodes.push({ key: 'finish', title: 'Finish', desc: `${day(m.date)} · assumption`, state: 'future', single: item(m), items: [] }); return; }
+      const fut = m.i > X.nowI, k = (fut ? 'x' : '') + (S.groupBy === 'week' ? 'w' + monday(m.date) : 'p' + m.ph);
+      if (!cur || cur.key !== k) { cur = { key: k, state: fut ? 'future' : 'past', ph: m.ph, items: [], mo: [] }; nodes.push(cur); }
+      cur.items.push(item(m)); cur.mo.push(m);
+    });
+    return nodes.map(n => {
+      if (!n.mo) return n;
+      const { mo, ph, ...out } = n;
+      if (mo.length === 1) return { ...out, single: out.items[0], items: [], title: mo[0].title, desc: [short(mo[0].date), KIND[mo[0].kind][1], out.items[0].note].filter(Boolean).join(' · ') };
+      const c = k => mo.filter(m => m.kind === k).length;
+      const parts = [c('meeting') && plural(c('meeting'), 'meeting'), c('milestone') && plural(c('milestone'), 'milestone'), c('forecast') && c('forecast') + ' expected'];
+      const a = mo[0].date, b = mo[mo.length - 1].date, week = mo.find(m => m.kind === 'code');
+      if (S.groupBy === 'week') return { ...out, title: `Week of ${short(monday(a))}`, desc: [week && week.title, ...parts].filter(Boolean).join(' · ') };
+      const p = X.phases[ph], code = c('code') && (c('code') === 1 ? '1 week of code' : c('code') + ' weeks of code');
+      return { ...out, title: out.state === 'future' && ph === X.nowPh ? 'Expected next' : p ? p.title : 'Moments', desc: [a === b ? short(a) : `${short(a)} to ${short(b)}`, ...parts, code].filter(Boolean).join(' · ') };
+    });
+  }
+  const stepBox = document.createElement('div'); stepBox.className = 'tlh-field tw';
+  function H() {
+    if (S.mo == null || S.mo < 0) S.mo = X.nowI;
+    return `${rail()}<div class="tlf h"><div id="tlh-slot"></div><div class="tlf-main"><div class="tle-step">${nav()}${railLegend()}</div>${stage(X.mo[S.mo])}</div></div>`;
+  }
+
   /* B. Logbook: one line down the page from the first talk to the finish. Read it by scrolling. */
   function B() {
     const keep = e => S.filter === 'all' || e.kind === S.filter || ['now', 'finish', 'forecast', 'milestone'].includes(e.kind);
@@ -181,15 +213,27 @@
   }
   addEventListener('scroll', () => { if (!tick && app.dataset.view === 'timeline') tick = requestAnimationFrame(follow); }, { passive: true });
   function paint(keep) {
-    const sc = host.querySelector('.tlc-scroll'), left = keep && sc ? sc.scrollLeft : null, li = host.querySelector('.tlf-list'), ltop = keep && li ? li.scrollTop : null;
+    const sc = host.querySelector('.tlc-scroll'), left = keep && sc ? sc.scrollLeft : null, li = host.querySelector('.tlf-list'), ltop = keep && li ? li.scrollTop : null, stop = stepBox.scrollTop;
     X = model();
     const cnt = k => X.mo.filter(m => m.kind === k).length;
-    host.innerHTML = `<ul class="tl-facts"><li>Started ${day(X.start)}</li><li>Day ${days(X.start, NOWD)} of ${days(X.start, X.end)}</li><li>Finish ${day(X.end)}, assumed</li><li>${S.meet ? `From ${cnt('meeting')} meeting notes and git` : 'From git only. No meeting notes found.'}</li></ul><div class="tl-v tl-${S.v}">${({ G: () => E(rail(), railLegend(), true), H: () => F_(rail(), railLegend()), B, D, E: () => E(calendar(false), legend()), F: () => F_(calendar(false), legend()), C })[S.v]()}</div>`;
+    host.innerHTML = `<ul class="tl-facts"><li>Started ${day(X.start)}</li><li>Day ${days(X.start, NOWD)} of ${days(X.start, X.end)}</li><li>Finish ${day(X.end)}, assumed</li><li>${S.meet ? `From ${cnt('meeting')} meeting notes and git` : 'From git only. No meeting notes found.'}</li></ul><div class="tl-v tl-${S.v}">${({ G: () => E(rail(), railLegend(), true), H, L: () => F_(rail(), railLegend()), B, D, E: () => E(calendar(false), legend()), F: () => F_(calendar(false), legend()), C })[S.v]()}</div>`;
     const ns = host.querySelector('.tlc-scroll');
     if (ns) ns.scrollLeft = left != null ? left : Math.max(0, ns.scrollWidth * X.x(NOWD) / 100 - ns.clientWidth * 0.6);
     const nl = host.querySelector('.tlf-list'), on = nl && nl.querySelector('[aria-pressed="true"]');
     if (nl && on) { nl.scrollTop = ltop != null ? ltop : on.offsetTop - nl.clientHeight / 2; if (on.offsetTop < nl.scrollTop || on.offsetTop + on.offsetHeight > nl.scrollTop + nl.clientHeight) nl.scrollTop = on.offsetTop - nl.clientHeight / 2; }
-    /* E opens at now, and a pick on the calendar or a step brings its row to the middle of the screen */
+    /* H: hand the groups to the stepper. A step or a pick on the rail opens the group that holds the moment and brings it into the field. */
+    const slot = host.querySelector('#tlh-slot');
+    if (slot && window.TimelineStepper) {
+      const nodes = groups(), holder = nodes.find(n => !n.single && n.items.some(m => m.i === S.mo));
+      if (S.auto) S.open = holder ? holder.key : null;
+      slot.replaceWith(stepBox);
+      window.TimelineStepper.render(stepBox, { nodes, selected: S.mo, open: S.open, onSelect: i => { S.mo = i; paint(true); }, onToggle: k => { S.open = S.open === k ? null : k; paint(true); } });
+      stepBox.scrollTop = stop;
+      const on = stepBox.querySelector('[data-picked]');
+      if (on && S.auto) { const a = on.getBoundingClientRect(), b = stepBox.getBoundingClientRect(); if (a.top < b.top + 8 || a.bottom > b.bottom - 8) stepBox.scrollTop += a.top - b.top - b.height / 3; }
+    }
+    S.auto = false;
+    /* E and G open at now, and a pick on the strip or a step brings its row to the top of the logbook */
     const row = (S.reveal || S.fresh) && host.querySelector(`[data-row="${S.mo}"]`);
     if (row && app.dataset.view === 'timeline') {
       const tt = host.querySelector('.tle-top'), pin = tt && getComputedStyle(tt).display === 'contents' ? host.querySelector('.tle-step') : tt;
@@ -199,14 +243,15 @@
     }
     S.reveal = false;
     follow();
-    bar.innerHTML = `<div class="pb-row"><button type="button" data-pv="-1" aria-label="Previous variant">←</button><span class="pb-l"><b>${S.v}</b> · ${NAMES[S.v]}</span><button type="button" data-pv="1" aria-label="Next variant">→</button><button type="button" data-pm aria-pressed="${S.meet}">Preview: meeting notes ${S.meet ? 'on' : 'off'}</button></div>
-      <div class="pb-s">prototype bar, not part of the page · variant=${S.v} · meetings=${S.meet ? 'on' : 'off'} · ${cnt('meeting')} meetings, ${cnt('code')} weeks of code, ${cnt('milestone')} milestones, ${cnt('forecast')} expected · now ${NOWD} in "${X.phases[X.nowPh] ? X.phases[X.nowPh].title : ''}" · finish ${X.end}</div>`;
+    bar.innerHTML = `<div class="pb-row"><button type="button" data-pv="-1" aria-label="Previous variant">←</button><span class="pb-l"><b>${S.v}</b> · ${NAMES[S.v]}</span><button type="button" data-pv="1" aria-label="Next variant">→</button><button type="button" data-pm aria-pressed="${S.meet}">Preview: meeting notes ${S.meet ? 'on' : 'off'}</button>${S.v === 'H' ? `<button type="button" data-pgr>Groups: ${S.groupBy === 'week' ? 'weeks' : 'phases'}</button>` : ''}</div>
+      <div class="pb-s">prototype bar, not part of the page · variant=${S.v} · meetings=${S.meet ? 'on' : 'off'}${S.v === 'H' ? ` · groups=${S.groupBy} · open=${S.open || 'none'}` : ''} · ${cnt('meeting')} meetings, ${cnt('code')} weeks of code, ${cnt('milestone')} milestones, ${cnt('forecast')} expected · now ${NOWD} in "${X.phases[X.nowPh] ? X.phases[X.nowPh].title : ''}" · finish ${X.end}</div>`;
   }
-  function sync() { try { const u = new URL(location.href); u.searchParams.set('variant', S.v); if (S.meet) u.searchParams.delete('meetings'); else u.searchParams.set('meetings', 'off'); history.replaceState(null, '', u); } catch (e) { /* the switch still works */ } }
-  function setV(d) { S.v = KEYS[(KEYS.indexOf(S.v) + d + KEYS.length) % KEYS.length]; S.mo = null; S.fresh = true; sync(); scrollTo(0, 0); paint(); }
+  function sync() { try { const u = new URL(location.href); u.searchParams.set('variant', S.v); if (S.meet) u.searchParams.delete('meetings'); else u.searchParams.set('meetings', 'off'); if (S.groupBy === 'week') u.searchParams.set('groups', 'week'); else u.searchParams.delete('groups'); history.replaceState(null, '', u); } catch (e) { /* the switch still works */ } }
+  function setV(d) { S.v = KEYS[(KEYS.indexOf(S.v) + d + KEYS.length) % KEYS.length]; S.mo = null; S.fresh = S.auto = true; sync(); scrollTo(0, 0); paint(); }
   bar.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pv) return setV(+b.dataset.pv);
-    S.meet = !S.meet; S.mo = null; S.fresh = true; S.filter = 'all'; sync(); scrollTo(0, 0); paint(); });
+    if (b.dataset.pgr != null) { S.groupBy = S.groupBy === 'week' ? 'phase' : 'week'; S.auto = true; sync(); return paint(true); }
+    S.meet = !S.meet; S.mo = null; S.fresh = S.auto = true; S.filter = 'all'; sync(); scrollTo(0, 0); paint(); });
   addEventListener('keydown', e => {
     if (app.dataset.view !== 'timeline' || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -214,6 +259,7 @@
   });
   host.addEventListener('click', e => {
     const b = e.target.closest('[data-mo], [data-step], [data-tf], [data-tjump]'); if (!b) return;
+    S.auto = b.dataset.mo != null || b.dataset.step != null;
     if (b.dataset.mo != null) { const i = +b.dataset.mo; S.reveal = !b.classList.contains('tle-h'); S.reveal = S.reveal && !!host.querySelector('.tle'); S.mo = host.querySelector('.tle') && i === S.mo && !S.reveal ? -1 : i; }
     else if (b.dataset.step != null) { S.mo = Math.max(0, Math.min(X.mo.length - 1, (S.mo < 0 ? X.nowI : S.mo) + +b.dataset.step)); S.reveal = true; }
     else if (b.dataset.tf != null) S.filter = b.dataset.tf;

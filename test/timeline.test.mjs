@@ -1,0 +1,287 @@
+// Checks the Timeline: what timeline.mjs works out, what the build puts in the page, and what the scan reads from git.
+// Run: node --test "test/*.test.mjs"
+// Dates are checked against the 2026 calendar, where 19 October and 9 November are Mondays.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const skill = join(dirname(fileURLToPath(import.meta.url)), '..', 'skill', 'zoom-out');
+const { buildTimeline, pacedFinish, checkTimeline, monday } = await import(join(skill, 'timeline.mjs'));
+const example = JSON.parse(readFileSync(join(skill, 'example-map.json'), 'utf8'));
+
+const tally = (date, total, counts) => ({ date, total, blocked: 0, counts: { none: 0, progress: 0, built: 0, tested: 0, live: 0, ...counts } });
+// A small map: three features, one week of code, and whatever timeline the test gives it.
+const small = (timeline, over = {}) => ({
+  ...structuredClone(example), updated: '2026-11-12', matrices: undefined,
+  features: example.features.slice(0, 3), flows: [], people: [], parts: example.parts.filter(p => p.id === 'search' || p.external),
+  links: [], timeline, ...over,
+});
+
+function build(map) {
+  const root = mkdtempSync(join(tmpdir(), 'zoom-out-timeline-'));
+  mkdirSync(join(root, 'system-map'));
+  writeFileSync(join(root, 'system-map', 'map.json'), JSON.stringify(map, null, 2));
+  const run = spawnSync(process.execPath, [join(skill, 'build.mjs'), root], { encoding: 'utf8' });
+  const html = existsSync(join(root, 'system-map', 'index.html')) ? readFileSync(join(root, 'system-map', 'index.html'), 'utf8') : null;
+  // The map the page was given, read back out of the page.
+  const data = html ? JSON.parse(/<script id="map-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)[1]) : null;
+  return { ...run, html, data };
+}
+
+test('a week of code is named by its Monday', () => {
+  assert.equal(new Date('2026-11-09T00:00:00Z').getUTCDay(), 1, 'the calendar: 9 Nov 2026 is a Monday');
+  assert.equal(monday('2026-11-09'), '2026-11-09');
+  assert.equal(monday('2026-11-11'), '2026-11-09');
+  assert.equal(monday('2026-11-15'), '2026-11-09', 'Sunday belongs to the week that started on Monday');
+  assert.equal(monday('2026-11-01'), '2026-10-26', 'a week can start in the month before');
+});
+
+test('the finish is worked out from the pace of features reaching testing', () => {
+  // 2 of 12 done on 1 Nov, 6 of 12 on 15 Nov: 4 in 14 days, so 2 a week. 6 are left, which is 21 days more.
+  const f = pacedFinish([tally('2026-11-01', 12, { tested: 2, none: 10 }), tally('2026-11-15', 12, { tested: 4, live: 2, none: 6 })], '2026-11-15');
+  assert.equal(f.date, '2026-12-06');
+  assert.match(f.basis, /6 of 12 features/);
+  assert.match(f.basis, /about 2 a week/);
+});
+
+test('with fewer than two refreshes there is no finish date, and the reason is given', () => {
+  const f = pacedFinish([tally('2026-11-12', 12, { tested: 3, none: 9 })], '2026-11-12');
+  assert.equal(f.date, null);
+  assert.match(f.basis, /not enough history/i);
+  const t = buildTimeline(small({ firstCommit: '2026-09-18' }), [tally('2026-11-12', 3, { tested: 1, none: 2 })]);
+  assert.equal(t.finish.date, null);
+  assert.ok(!t.moments.some(m => m.kind === 'finish'), 'no Finish moment is shown without a date');
+});
+
+test('when nothing has reached testing lately there is no finish date', () => {
+  const f = pacedFinish([tally('2026-11-01', 12, { tested: 4, none: 8 }), tally('2026-11-15', 12, { tested: 4, none: 8 })], '2026-11-15');
+  assert.equal(f.date, null);
+  assert.match(f.basis, /No feature has reached testing since 1 Nov 2026/);
+});
+
+test('when every feature works in testing the finish is the day that was seen', () => {
+  const f = pacedFinish([tally('2026-11-01', 4, { tested: 2, none: 2 }), tally('2026-11-15', 4, { tested: 3, live: 1 })], '2026-11-20');
+  assert.equal(f.date, '2026-11-15');
+});
+
+test('a map with no timeline has no Timeline', () => {
+  assert.equal(buildTimeline(small(undefined), []), null);
+});
+
+test('moments run in order from the first commit, through now, to what is expected and the finish', () => {
+  const t = buildTimeline(small({
+    firstCommit: '2026-09-18',
+    weeks: [
+      { week: '2026-11-09', date: '2026-11-11', commits: 4, title: 'Vouchers at checkout' },
+      { week: '2026-09-14', date: '2026-09-18', commits: 2, title: 'First version of search' },
+    ],
+    moments: [{ date: '2026-11-19', kind: 'expected', title: 'Vouchers merged', basis: 'An open pull request.' }],
+  }), [tally('2026-11-01', 3, { tested: 1, none: 2 }), tally('2026-11-12', 3, { tested: 2, none: 1 })]);
+  assert.deepEqual(t.moments.map(m => m.kind), ['milestone', 'week', 'week', 'now', 'expected', 'phase', 'finish']);
+  assert.deepEqual(t.moments.map(m => m.title).slice(0, 3), ['First commit', 'First version of search', 'Vouchers at checkout']);
+  assert.equal(t.moments[t.nowI].kind, 'now');
+  assert.equal(t.moments[t.nowI].date, '2026-11-12', 'now is the date of the map');
+  assert.equal(t.start, '2026-09-18');
+  // 1 of 3 done on 1 Nov and 2 of 3 on 12 Nov: 1 in 11 days, so the last one needs 11 days more.
+  assert.equal(t.finish.date, '2026-11-23');
+});
+
+test('a first is a milestone only when two maps saw it happen between them', () => {
+  const tl = { firstCommit: '2026-09-18' };
+  const seen = buildTimeline(small(tl), [tally('2026-10-01', 3, { none: 3 }), tally('2026-10-20', 3, { tested: 1, none: 2 }), tally('2026-11-12', 3, { tested: 1, live: 1, none: 1 })]);
+  assert.deepEqual(seen.moments.filter(m => m.kind === 'milestone').map(m => [m.date, m.title]),
+    [['2026-09-18', 'First commit'], ['2026-10-20', 'First feature works in testing'], ['2026-11-12', 'First feature proven live']]);
+  // The first map already had a tested feature, so nobody can say when that first happened.
+  const late = buildTimeline(small(tl), [tally('2026-10-20', 3, { tested: 1, none: 2 }), tally('2026-11-12', 3, { tested: 2, none: 1 })]);
+  assert.deepEqual(late.moments.filter(m => m.kind === 'milestone').map(m => m.title), ['First commit']);
+});
+
+test('without meetings the phases are Building, then Finishing once every feature is at least built', () => {
+  const tl = { firstCommit: '2026-09-18' };
+  const building = buildTimeline(small(tl), [tally('2026-11-12', 3, { tested: 1, none: 2 })]);
+  assert.deepEqual(building.phases.map(p => [p.title, p.from, p.state]), [['Building', '2026-09-18', 'now']]);
+  const waiting = building.moments.find(m => m.kind === 'phase');
+  assert.equal(waiting.title, 'Finishing', 'Finishing is shown as still to come');
+  assert.ok(building.nowI < waiting.i, 'and it sits after now');
+
+  const allBuilt = small(tl, { features: example.features.slice(0, 3).map(f => ({ ...f, status: 'built', evidence: 'Merged.' })) });
+  const finishing = buildTimeline(allBuilt, [tally('2026-10-01', 3, { built: 1, none: 2 }), tally('2026-11-02', 3, { built: 3 }), tally('2026-11-12', 3, { built: 3 })]);
+  assert.deepEqual(finishing.phases.map(p => [p.title, p.from, p.state]), [['Building', '2026-09-18', 'past'], ['Finishing', '2026-11-02', 'now']]);
+  assert.ok(!finishing.moments.some(m => m.kind === 'phase'), 'no waiting step once Finishing has started');
+});
+
+test('the map\'s own phases win, and exactly one holds now', () => {
+  const t = buildTimeline(small({ firstCommit: '2026-09-18', phases: [{ title: 'Go live', from: '2026-12-01' }, { title: 'Scope agreed', from: '2026-08-27' }, { title: 'Building', from: '2026-09-14' }] }), []);
+  assert.deepEqual(t.phases.map(p => [p.title, p.state]), [['Scope agreed', 'past'], ['Building', 'now'], ['Go live', 'future']]);
+  assert.equal(t.start, '2026-08-27', 'the timeline starts where the first phase starts');
+});
+
+test('the stepper gets one step per phase that holds several moments, and one per moment that stands alone', () => {
+  const t = buildTimeline(small({
+    firstCommit: '2026-09-18',
+    weeks: [{ week: '2026-09-14', date: '2026-09-18', commits: 2, title: 'First version of search' }, { week: '2026-11-09', date: '2026-11-11', commits: 4 }],
+    moments: [{ date: '2026-11-19', kind: 'expected', title: 'Vouchers merged', basis: 'An open pull request.' }],
+  }), []);
+  const [phase, now, next, waiting] = t.nodes;
+  assert.equal(t.nodes.length, 4);
+  assert.equal(phase.title, 'Building');
+  assert.equal(phase.state, 'past');
+  assert.deepEqual(phase.items.map(m => m.title), ['First commit', 'First version of search', '4 commits'], 'a week with no summary shows its commit count');
+  assert.match(phase.desc, /18 Sep to 11 Nov · 1 milestone · 2 weeks of code/);
+  assert.equal(now.state, 'now');
+  assert.equal(now.single.i, t.nowI);
+  assert.equal(next.single.title, 'Vouchers merged', 'a moment alone is its own step');
+  assert.equal(next.state, 'future');
+  assert.equal(waiting.title, 'Finishing');
+  // every moment is in exactly one step
+  const inSteps = t.nodes.flatMap(n => (n.single ? [n.single.i] : n.items.map(m => m.i))).sort((a, b) => a - b);
+  assert.deepEqual(inSteps, t.moments.map(m => m.i));
+});
+
+test('a broken timeline is named in plain words', () => {
+  const errs = checkTimeline(small({
+    firstCommit: 'last week',
+    weeks: [{ week: '2026-11-11', date: '2026-11-11', commits: 3 }, { week: '2026-11-02', date: '2026-11-20', commits: 0, features: ['no-such-feature'] }],
+    moments: [{ date: '2026-11-19', kind: 'expected', title: 'Vouchers merged' }, { date: '2026-11-19', kind: 'party', title: 'Launch party' }],
+    phases: [{ title: 'Building' }],
+  }));
+  const has = rx => assert.ok(errs.some(e => rx.test(e)), `expected a problem matching ${rx} in:\n${errs.join('\n')}`);
+  has(/firstCommit: must be a date/);
+  has(/weeks 1 \(2026-11-11\): week must be the date of a Monday/);
+  has(/weeks 2 \(2026-11-02\): date must be a day in that week/);
+  has(/weeks 2 \(2026-11-02\): commits must be a count of 1 or more/);
+  has(/feature "no-such-feature" does not exist/);
+  has(/Vouchers merged\): an expected moment needs basis/);
+  has(/Launch party\): kind must be meeting, milestone or expected/);
+  has(/phases 1: needs a title and from/);
+  assert.deepEqual(checkTimeline(example), [], 'the example map is fine');
+});
+
+test('the build refuses a map with a broken timeline and says what is wrong', () => {
+  const r = build(small({ weeks: [{ week: '2026-11-11', date: '2026-11-11', commits: 3 }] }));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /week must be the date of a Monday/);
+});
+
+test('a map with a timeline gets the Timeline in its page, and a map without one does not', () => {
+  const withIt = build(example), without = build({ ...structuredClone(example), timeline: undefined });
+  assert.equal(withIt.status, 0, withIt.stderr);
+  assert.equal(without.status, 0, without.stderr);
+  // the page is handed the worked-out timeline
+  assert.equal(withIt.data._timeline.moments[withIt.data._timeline.nowI].kind, 'now');
+  assert.equal(withIt.data._timeline.meetings, 0);
+  assert.equal(without.data._timeline, undefined);
+  // the stepper and the Timeline's own code ship only in the page that shows them
+  assert.ok(withIt.html.includes('TimelineStepper'), 'the stepper is in the page with a timeline');
+  for (const leftover of ['TimelineStepper', 'timeline>*/', '__TIMELINE_', 'tl-rail']) assert.ok(!without.html.includes(leftover), `"${leftover}" is not in the page without a timeline`);
+  assert.ok(!withIt.html.includes('timeline>*/') && !withIt.html.includes('__TIMELINE_'), 'no markers are left in the page with a timeline');
+  assert.match(withIt.stdout, /Timeline: \d+ moments, 5 week\(s\) of code/);
+  assert.match(withIt.stdout, /Not enough history to work out a finish date/);
+});
+
+test('a project\'s own copy of the template from before the Timeline is reported as out of date', () => {
+  const root = mkdtempSync(join(tmpdir(), 'zoom-out-timeline-'));
+  mkdirSync(join(root, 'system-map'));
+  writeFileSync(join(root, 'system-map', 'map.json'), JSON.stringify(example));
+  const old = readFileSync(join(skill, 'template.html'), 'utf8').replace(/^[ \t]*\/\*<timeline>\*\/\r?\n[\s\S]*?^[ \t]*\/\*<\/timeline>\*\/\r?\n/gm, '');
+  writeFileSync(join(root, 'system-map', 'template.html'), old);
+  const run = spawnSync(process.execPath, [join(skill, 'build.mjs'), root], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /TEMPLATE OUT OF DATE: system-map\/template\.html has no Timeline/);
+});
+
+// ---------------------------------------------------------------- the scan, against a real git repository
+function repo() {
+  const root = mkdtempSync(join(tmpdir(), 'zoom-out-scan-'));
+  const git = (args, env = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
+  git(['init', '-q', '-b', 'main']);
+  git(['config', 'user.name', 'Maya R']); git(['config', 'user.email', 'maya@example.test']); git(['config', 'commit.gpgsign', 'false']);
+  const commit = (file, date, subject, who = ['Maya R', 'maya@example.test']) => {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), `${subject}\n${date}\n${Math.random()}\n`);
+    git(['add', '-A']);
+    const when = `${date}T12:00:00`;
+    git(['commit', '-q', '-m', subject, '--author', `${who[0]} <${who[1]}>`], { GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when });
+  };
+  const map = small(undefined);
+  delete map.timeline;
+  mkdirSync(join(root, 'system-map'));
+  writeFileSync(join(root, 'system-map', 'map.json'), JSON.stringify(map, null, 2));
+  const mapmjs = (...args) => spawnSync(process.execPath, [join(skill, 'map.mjs'), ...args], { cwd: root, encoding: 'utf8' });
+  const read = () => JSON.parse(readFileSync(join(root, 'system-map', 'map.json'), 'utf8'));
+  const patch = p => { writeFileSync(join(root, 'patch.json'), JSON.stringify(p)); return mapmjs('apply', 'patch.json'); };
+  return { root, commit, mapmjs, read, patch };
+}
+
+test('the scan finds the first commit and one week of code per week, with who and which features', () => {
+  const r = repo();
+  r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');           // week of Mon 19 Oct
+  r.commit('src/booking/vehicle.ts', '2026-10-23', 'Vehicle size check', ['Sam K', 'sam@example.test']);
+  r.commit('README.md', '2026-11-11', 'Explain the booking flow');                       // week of Mon 9 Nov, no feature
+  const run = r.mapmjs('scan');
+  assert.equal(run.status, 0, run.stderr);
+  const tl = r.read().timeline;
+  assert.equal(tl.firstCommit, '2026-10-20');
+  assert.deepEqual(tl.weeks.map(w => [w.week, w.date, w.commits]), [['2026-10-19', '2026-10-23', 2], ['2026-11-09', '2026-11-11', 1]]);
+  assert.deepEqual(tl.weeks[0].who.sort(), ['Maya R', 'Sam K']);
+  assert.deepEqual(tl.weeks[0].features.sort(), ['search-crossings', 'vehicle-size']);
+  assert.deepEqual(tl.weeks[1].features, [], 'a week of commits outside every feature still counts as a week of code');
+  // both weeks have no words yet, so both are on the worklist with what was committed
+  assert.match(run.stdout, /WEEKS OF CODE THAT NEED A SUMMARY: 2/);
+  assert.match(run.stdout, /2026-10-19 · 2 commit\(s\) by .*search crossings/);
+});
+
+test('a week keeps its words, and comes back on the worklist only when it has grown', () => {
+  const r = repo();
+  r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');
+  r.commit('src/booking/vehicle.ts', '2026-11-10', 'Vehicle size check');
+  r.mapmjs('scan');
+  const applied = r.patch({ timeline: { weeks: { '2026-10-19': { title: 'First version of crossing search' }, '2026-11-09': { title: 'Vehicle size check', summary: 'With its tests.' } } } });
+  assert.equal(applied.status, 0, applied.stderr);
+
+  const again = r.mapmjs('scan');
+  assert.match(again.stdout, /WEEKS OF CODE THAT NEED A SUMMARY: none/);
+  assert.deepEqual(r.read().timeline.weeks.map(w => [w.title, w.summary]), [['First version of crossing search', undefined], ['Vehicle size check', 'With its tests.']]);
+
+  r.commit('src/booking/vehicle.ts', '2026-11-12', 'Refuse a vehicle that is too long');
+  const grown = r.mapmjs('scan');
+  assert.match(grown.stdout, /WEEKS OF CODE THAT NEED A SUMMARY: 1/);
+  assert.match(grown.stdout, /2026-11-09 · 2 commit\(s\).*has grown since its summary "Vehicle size check".*Refuse a vehicle that is too long/);
+  assert.ok(!/\n {2}2026-10-19 /.test(grown.stdout), 'the week that did not change is left alone');
+  assert.equal(r.read().timeline.weeks[1].title, 'Vehicle size check', 'the old words stay until new ones are written');
+});
+
+test('a patch can word a week the scan found, and nothing else about it', () => {
+  const r = repo();
+  r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');
+  r.mapmjs('scan');
+  const unknown = r.patch({ timeline: { weeks: { '2026-10-26': { title: 'A week with no commits' } } } });
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /weeks the scan has not found: 2026-10-26/);
+  const counts = r.patch({ timeline: { weeks: { '2026-10-19': { commits: 99 } } } });
+  assert.notEqual(counts.status, 0);
+  assert.match(counts.stderr, /Only title and summary can be set/);
+  assert.equal(r.read().timeline.weeks[0].commits, 1, 'a refused patch changes nothing');
+  const moments = r.patch({ timeline: { moments: [{ date: '2026-10-22', kind: 'milestone', title: 'Staging goes up' }] } });
+  assert.equal(moments.status, 0, moments.stderr);
+  assert.equal(r.read().timeline.moments[0].title, 'Staging goes up');
+});
+
+test('a scanned and worded repository builds a page whose Timeline holds its weeks', () => {
+  const r = repo();
+  r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');
+  r.mapmjs('scan');
+  r.patch({ timeline: { weeks: { '2026-10-19': { title: 'First version of crossing search' } } }, top: { recap: 'Search is in.', nextSteps: [{ step: 'Test search.', why: 'It is built and unproven.' }] } });
+  const run = spawnSync(process.execPath, [join(skill, 'build.mjs'), r.root], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  const html = readFileSync(join(r.root, 'system-map', 'index.html'), 'utf8');
+  const data = JSON.parse(/<script id="map-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  const week = data._timeline.moments.find(m => m.kind === 'week');
+  assert.equal(week.title, 'First version of crossing search');
+  assert.equal(week.when, 'Week of 19 Oct 2026');
+  assert.deepEqual(data._timeline.moments.map(m => m.kind).slice(0, 2), ['milestone', 'week'], 'the first commit comes before the week it is in');
+});

@@ -1,6 +1,6 @@
 <title>__TITLE__</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="zoom-out-template" content="4">
+<meta name="zoom-out-template" content="5">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
 <style>
   /* Layout: one column of bordered cards on near-black, in the shadcn/ui manner (thin borders, squared controls, white as the primary).
@@ -295,6 +295,56 @@
   .mxsr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   @media (prefers-reduced-motion: reduce) { .mx td { transition: none; } }
 /*</matrices>*/
+/*<timeline>*/
+  /* timeline: a rail of every moment, the stepper of moments in its own field, and one moment shown large.
+     Blue marks now. A dashed edge marks an assumption. The stepper's own classes follow at the end of this block. */
+  #app[data-view="timeline"] .tiles { display: none; }
+  #tl { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .tl-facts { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: 12px; }
+  .tl-facts li { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px 8px; color: var(--muted); }
+  .tl-rail { display: flex; align-items: flex-end; gap: 2px; height: 42px; border-bottom: 1px solid var(--line); }
+  .tl-rail button { flex: 1 1 0; min-width: 2px; padding: 0; border: 0; cursor: pointer; background: #3a3a3a; height: 12px; border-radius: 1px 1px 0 0; }
+  .tl-rail .k-meeting { background: var(--fg); height: 26px; }
+  .tl-rail .k-milestone { background: var(--muted); height: 19px; }
+  .tl-rail .k-now { background: var(--accent); height: 40px; }
+  .tl-rail .later, .tl-rail .k-finish, .tl-rail .k-phase { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 19px; }
+  .tl-rail .gap { margin-left: 9px; }
+  .tl-rail button:hover { filter: brightness(1.35); }
+  .tl-rail button:focus-visible, .tl-rail button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tl-grid { display: grid; grid-template-columns: minmax(290px, 400px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .tl-field { position: relative; box-sizing: border-box; max-height: min(660px, 70vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); padding: 0 18px 24px 22px; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+  .tl-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tl-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .tl-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tl-nav .btn { padding: 5px 12px; font-size: 13px; }
+  .tl-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-left: auto; }
+  .tl-legend span { display: inline-flex; align-items: flex-end; gap: 6px; }
+  .tl-legend i { display: inline-block; width: 7px; height: 9px; background: #3a3a3a; border-radius: 1px 1px 0 0; margin-bottom: 3px; }
+  .tl-legend i.k-meeting { background: var(--fg); height: 15px; }
+  .tl-legend i.k-milestone { background: var(--muted); height: 12px; }
+  .tl-legend i.later { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 12px; }
+  .tl-stage { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 12px; min-height: 250px; min-width: 0; }
+  .tl-stage.k-now { border-color: var(--accent); background: rgba(59, 130, 246, .08); }
+  .tl-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--muted); }
+  .tl-kind svg { width: 15px; height: 15px; flex: none; }
+  .tl-title { font-size: clamp(22px, 4vw, 30px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+  .tl-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; min-width: 0; }
+  .tl-lead { font-size: 15px; font-weight: 600; max-width: 62ch; }
+  .tl-lines { display: flex; flex-direction: column; gap: 5px; max-width: 72ch; }
+  .tl-lines li { font-size: 14px; padding-left: 14px; position: relative; overflow-wrap: anywhere; }
+  .tl-lines li::before { content: ""; position: absolute; left: 0; top: .7em; width: 6px; height: 1.5px; background: var(--muted); }
+  .tl-feat { gap: 6px; }
+  .tl-guess { border-style: dashed; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .tl-who { flex: none; }
+  .tl-who .av + .av { margin-left: -5px; }
+  .tw button { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; }
+  .tw h3 { letter-spacing: 0; overflow-wrap: anywhere; }
+  .tw p { overflow-wrap: anywhere; }
+  @media (max-width: 760px) { .tl-grid { grid-template-columns: minmax(0, 1fr); } .tl-main { order: -1; } .tl-field { max-height: 440px; } .tl-legend { display: none; } }
+  /* a ninth icon does not fit the dock at phone width, so the dock is drawn smaller there */
+  @media (max-width: 520px) { #app .dock { --size: 33px; gap: 5px; padding: 7px; } }
+/*__TIMELINE_CSS__*/
+/*</timeline>*/
   /* --- navigation: one view at a time. The dock switches views; the circle menu jumps between a view's sections. --- */
   .view { display: flex; flex-direction: column; gap: 16px; animation: viewin .28s ease both; }
   @keyframes viewin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -487,6 +537,9 @@ function act(type, id, kind, title, note, extra) {
     <div class="ans"><textarea id="a-${key}" data-a="${key}" rows="1" placeholder="Your answer" aria-label="Your answer: ${esc(title)}"></textarea><div class="chips">${CHIPS[type].map(c => `<button class="chip" type="button" data-fill="${key}">${c}</button>`).join('')}</div></div></li>`;
 }
 
+/*<timeline>*/
+/*__TIMELINE_JS__*/
+/*</timeline>*/
 /* --- HQ additions: map age, progress by area, progress over time, board. All computed from the map. --- */
 const HIST = (M._history || []).filter(h => h && h.date && h.counts);
 const BARORDER = LADDER.slice().reverse();
@@ -549,6 +602,44 @@ function mxSection(mx, i) {
     ${qs.length ? `<h3>Open questions</h3><ul class="plain">${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ul>` : ''}</section>`;
 }
 /*</matrices>*/
+/*<timeline>*/
+/* timeline: the project in time. build.mjs works out the moments, the phases, the finish and the steps (timeline.mjs)
+   and puts them in M._timeline. This draws them: a rail of every moment, the stepper at the left (the React component
+   bundled above, see docs/adr/0001 in the skill's repository) and one moment large at the right. */
+const TL = M._timeline;
+const TLK = { meeting: ['users', 'Meeting'], week: ['code', 'Code'], milestone: ['flag', 'Milestone'], expected: ['clock', 'Expected'], now: ['pin', 'Now'], finish: ['flag', 'Finish'], phase: ['dash', 'Phase'] };
+const tlWho = e => (e.who || []).length ? `<span class="ini tl-who" title="${esc(e.who.join(', '))}">${e.who.slice(0, 4).map(n => `<i class="av">${esc(init(n))}</i>`).join('')}</span>` : '';
+const tlGuess = e => e.kind === 'expected' || e.kind === 'finish' ? '<span class="badge tl-guess">Assumption</span>' : '';
+const tlLines = list => `<ul class="tl-lines">${list.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`;
+function tlFeats(e) {
+  const fs = (e.features || []).map(k => BY[k]).filter(Boolean);
+  return fs.length ? `<ul class="feat tl-feat">${fs.slice(0, 6).map(f => `<li>${sqI(f)}<span>${esc(f.title)}</span></li>`).join('')}${fs.length > 6 ? `<li><span class="nx">and ${fs.length - 6} more</span></li>` : ''}</ul>` : '';
+}
+/* now: what a person can do today, what is being built and by whom, and how much is left */
+function tlNow() {
+  const doing = F.filter(f => f.status === 'progress'), left = F.filter(f => si(f) < 3);
+  return `${M.headline ? `<p class="tl-lead">${esc(M.headline)}</p>` : ''}
+    ${doing.length ? `<p class="where">Being built</p><ul class="feat tl-feat">${doing.map(f => `<li>${sqI(f)}<span>${esc(f.title)}</span>${f.work && f.work.who ? `<span class="nx">${esc(f.work.who)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    <p class="where">${left.length} of ${F.length} features still to reach testing${blocked.length ? ` · ${blocked.length} blocked` : ''}</p>`;
+}
+function tlBody(e) {
+  if (e.kind === 'now') return tlNow();
+  if (e.kind === 'finish') return `<p>${esc(e.basis || '')}</p>`;
+  return `${(e.agreed || []).length ? `<p class="where">Agreed</p>${tlLines(e.agreed)}` : ''}${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.basis ? `<p>${esc(e.basis)}</p>` : ''}${tlFeats(e)}${e.source ? `<p class="where">${esc(e.source)}</p>` : ''}`;
+}
+function tlStage(e) {
+  const ph = TL.phases[e.ph];
+  return `<div class="tl-stage k-${e.kind}"><p class="eyebrow">${e.i + 1} of ${TL.moments.length}${ph ? ' · ' + esc(ph.title) : ''}</p>
+    <div class="tl-kind">${ic(TLK[e.kind][0])}<span>${TLK[e.kind][1]}${e.kind === 'phase' ? '' : ' · ' + esc(e.when)}</span>${tlGuess(e)}${tlWho(e)}</div>
+    <h3 class="tl-title">${esc(e.kind === 'now' ? 'Where the project stands' : e.title)}</h3><div class="tl-body">${tlBody(e)}</div></div>`;
+}
+/* the rail: every moment as one bar, in order, with a gap where a phase ends */
+function tlRail(at) {
+  let last = -1;
+  return `<div class="tl-rail">${TL.moments.map(m => { const gap = last !== -1 && m.ph !== last ? ' gap' : ''; last = m.ph; const tip = esc(m.when + ' · ' + m.title);
+    return `<button type="button" class="k-${m.kind}${m.i > TL.nowI ? ' later' : ''}${gap}" data-tl="${m.i}" aria-pressed="${m.i === at}" title="${tip}" aria-label="${tip}"></button>`; }).join('')}</div>`;
+}
+/*</timeline>*/
 const section = (on, html) => on ? `<section>${html}</section>` : '';
 const tile = (key, n, text, sw) => `<button class="tile" data-f="${key}" aria-pressed="false"><b>${n}</b><span>${sw}${text}</span></button>`;
 function page() {
@@ -568,6 +659,9 @@ function page() {
       <span id="dates" hidden><label for="from">From<input type="date" id="from"></label> <label for="to">to<input type="date" id="to"></label></span></div>` : ''}
     <div class="tiles">${tile('', F.length, 'features promised', '')}${LADDER.map(s => tile('s' + ORDER.indexOf(s), count(s), LBL[s].toLowerCase(), `<i class="sq s${ORDER.indexOf(s)}"></i>`)).join('')}${blocked.length ? tile('bl', blocked.length, 'blocked', '<i class="sq ring bl"></i>') : ''}${PEOPLE.length ? tile('lw', 0, 'worked on', '<i class="sq lwsw"></i>') : ''}</div>
     ${section(M.recap, `<h2>Where we are</h2><p class="recap">${esc(M.recap)}</p>`)}
+/*<timeline>*/
+    ${section(TL, `<h2>Timeline</h2><div id="tl"></div>`)}
+/*</timeline>*/
     <section><h2>Everything promised</h2><p class="muted">One square is one feature, grouped by the part of the system it belongs to.</p>${PEOPLE.length ? `<p class="muted lwnote" id="lwnote"><i class="sq lwsw"></i><span>on it now</span><i class="sq lwsw past"></i><span>touched earlier</span><span id="lwwho"></span></p>` : ''}<div class="hero"><div class="blocks">${PARTS.filter(p => p.fs.length).map(p => `<div class="blk"><h3>${esc(p.title)}</h3><div>${p.fs.map(sqBtn).join('')}</div></div>`).join('')}</div><div class="panel" data-detail>${detail()}</div></div>${PEOPLE.length ? `<div class="trailbox" id="trailbox"><h3 id="trailh">Work trail</h3><div class="trail" id="trail"></div></div>` : ''}</section>
     ${section(PARTS.some(p => p.fs.length), `<h2>Progress by area</h2><p class="muted">Each part of the system, with how much of it is ${M.hasLive === false ? 'working in testing' : 'tested or live'}.</p>${legend()}${areas()}`)}
     ${section(HIST.length, `<h2>Progress over time</h2><p class="muted">How many features stood at each step, every time the map was refreshed.</p>${HIST.length ? histChart() : ''}`)}
@@ -780,6 +874,13 @@ const ICON = {
 /*<matrices>*/
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
 /*</matrices>*/
+/*<timeline>*/
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  flag: '<path d="M5 21V4M5 4h12l-2 4 2 4H5"/>',
+  code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
+  pin: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>',
+  dash: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.5"/>',
+/*</timeline>*/
   bars: '<path d="M5 20V10M12 20V4M19 20v-8"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/>',
   archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
@@ -794,6 +895,9 @@ const ICON = {
 const ic = (n, c) => `<svg class="${c || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ICON.text}</svg>`;
 // heading -> [view, icon, short name in the circle menu]
 const NAV = {
+/*<timeline>*/
+  'Timeline': ['timeline', 'clock', 'Timeline'],
+/*</timeline>*/
   'Where we are': ['overview', 'text', 'Where we are'], 'Progress by area': ['overview', 'bars', 'By area'], 'Progress over time': ['overview', 'chart', 'Over time'],
   'Everything promised': ['scope', 'grid', 'Features'], 'Not in this release': ['scope', 'archive', 'Not in release'],
   'How the system fits together': ['system', 'network', 'Diagram'], 'How far a person can get': ['flows', 'route', 'Flows'], 'Board': ['board', 'columns', 'Board'],
@@ -805,6 +909,53 @@ const VIEWS = [['overview', 'Overview', 'home'], ['scope', 'Scope', 'grid'], ['s
 /*<matrices>*/
 VIEWS.splice(VIEWS.length - 1, 0, ['access', 'Access', 'table']);
 /*</matrices>*/
+/*<timeline>*/
+VIEWS.splice(1, 0, ['timeline', 'Timeline', 'clock']);
+/* timeline: which moment is picked and which phases are open. Every change redraws the view. */
+const TLS = { at: TL.nowI, open: [] };
+const tlHost = document.getElementById('tl'), tlBox = document.createElement('div');
+tlBox.className = 'tl-field tw'; tlBox.tabIndex = 0; tlBox.setAttribute('role', 'region'); tlBox.setAttribute('aria-label', 'Moments');
+/* bring the picked step into the field, below the two buttons that stay at its top */
+function tlReveal() {
+  const on = tlBox.querySelector('[data-picked]'); if (!on) return;
+  const a = on.getBoundingClientRect(), b = tlBox.getBoundingClientRect();
+  if (b.height && (a.top < b.top + 64 || a.bottom > b.bottom - 8)) tlBox.scrollTop += a.top - b.top - b.height / 3;
+}
+/* reveal is true when the pick came from the rail, a button or a key: the phase that holds the moment opens */
+function tlPaint(reveal) {
+  const top = tlBox.scrollTop, n = TL.moments.length, f = TL.finish;
+  const holder = TL.nodes.find(x => x.items.some(m => m.i === TLS.at));
+  if (reveal && holder && !TLS.open.includes(holder.key)) TLS.open.push(holder.key);
+  tlHost.innerHTML = `<ul class="tl-facts"><li>Started ${esc(TL.startText)}</li><li>Day ${TL.day}${TL.days ? ' of ' + TL.days : ''}</li><li>${f.date ? `Finish ${esc(f.text)}, assumed` : 'No finish date yet'}</li><li>${TL.meetings ? `From ${TL.meetings} meeting ${TL.meetings === 1 ? 'note' : 'notes'} and git` : 'From git only'}</li></ul>
+    ${tlRail(TLS.at)}<div class="tl-grid"><div id="tl-slot"></div><div class="tl-main">
+      <div class="tl-nav"><button class="btn ghost" type="button" data-tl-step="-1"${TLS.at > 0 ? '' : ' disabled'}>Earlier</button><button class="btn ghost" type="button" data-tl="${TL.nowI}">Now</button><button class="btn" type="button" data-tl-step="1"${TLS.at < n - 1 ? '' : ' disabled'}>Later</button>
+        <span class="tl-legend">${TL.meetings ? '<span><i class="k-meeting"></i>meeting</span>' : ''}<span><i></i>week of code</span><span><i class="k-milestone"></i>milestone</span><span><i class="later"></i>expected</span></span></div>
+      ${tlStage(TL.moments[TLS.at])}</div></div>`;
+  document.getElementById('tl-slot').replaceWith(tlBox);
+  window.TimelineStepper.render(tlBox, { nodes: TL.nodes, selected: TLS.at, open: TLS.open,
+    onSelect: i => { TLS.at = i; tlPaint(false); },
+    onToggle: k => { TLS.open = TLS.open.includes(k) ? TLS.open.filter(x => x !== k) : TLS.open.concat(k); tlPaint(false); },
+    onAll: on => { TLS.open = on ? TL.nodes.filter(x => !x.single).map(x => x.key) : []; tlPaint(false); if (!on) tlBox.scrollTop = 0; } });
+  tlBox.scrollTop = top;
+  if (reveal) tlReveal();
+}
+function tlGo(to, focus) {
+  if (to < 0 || to >= TL.moments.length) return;
+  TLS.at = to; tlPaint(true);
+  const again = focus && tlHost.querySelector(focus); if (again && !again.disabled) again.focus();
+}
+tlHost.addEventListener('click', e => {
+  const b = e.target.closest('[data-tl], [data-tl-step]'); if (!b) return;
+  if (b.dataset.tl != null) tlGo(+b.dataset.tl, `[data-tl="${b.dataset.tl}"]`); else tlGo(TLS.at + +b.dataset.tlStep, `[data-tl-step="${b.dataset.tlStep}"]`);
+});
+/* the left and right arrow keys do what Earlier and Later do */
+addEventListener('keydown', e => {
+  if (app.dataset.view !== 'timeline' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  e.preventDefault(); tlGo(TLS.at + (e.key === 'ArrowLeft' ? -1 : 1));
+});
+tlPaint(true);
+/*</timeline>*/
 const MARKVIEWS = ['scope', 'system', 'board'];
 const LIVE = [];
 (function buildViews() {
@@ -849,6 +1000,9 @@ function show(id, keepScroll) {
   closeMenu(false);
   app.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== id; });
   app.dataset.view = id;
+/*<timeline>*/
+  if (id === 'timeline') tlReveal();
+/*</timeline>*/
   app.querySelectorAll('.di').forEach(b => { if (b.dataset.go === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const secs = [...app.querySelectorAll(`.view[data-view="${id}"] > section`)], rad = Math.min(125, (innerWidth - 150) / 2);
   cm.hidden = secs.length < 2;

@@ -30,6 +30,7 @@
 | `pending` | Proposals waiting for the human's OK: `title`, `note`, `source`. |
 | `parked` | Features not in this release: `title`, `note`. |
 | `matrices` | Optional access tables, such as which account type can do what. See "A matrix" below. The page gets an **Access** view only when this list has at least one matrix. **Checked.** |
+| `timeline` | The project in time. See "The timeline" below. `map.mjs scan` creates it in a git repository. The page gets a **Timeline** view only when the map has it. **Checked.** |
 
 ## A part (box)
 
@@ -101,6 +102,39 @@ The page draws each matrix as a real table with column and row headers; each tic
 
 A map without `matrices` gets exactly the page it had before access tables existed: the build leaves the template's access-table code out. That code sits in `template.html` between lines reading `/*<matrices>*/` and `/*</matrices>*/`; keep those lines when changing a project's copy. A project's copy without them shows no access table, and the build says `TEMPLATE OUT OF DATE`.
 
+## The timeline
+
+The Timeline view shows the project from its first commit to its finish as a list of **moments**: one weekly summary per week of code, milestones, now, and what is expected. `map.mjs scan` fills what git can tell. You write the words.
+
+| Field | What it holds |
+|---|---|
+| `firstCommit` | The date of the first commit. The scan fills it. It becomes the "First commit" milestone and the start of the timeline. **Checked:** a date. |
+| `weeks` | One entry per week that has commits. See the next table. The scan fills it. |
+| `moments` | Moments you add, each with `date`, `kind` and `title`. `kind` is `milestone` for a first that git cannot show (staging went up, the client first used it), or `expected` for something after now. Optional: `note` (one sentence), `features` (ids), `who` (names), `source` (where you read it). An `expected` moment needs `basis`: the one thing its date rests on. **Checked.** |
+| `phases` | Optional. Named stretches of the project, each with `title` and `from`, the date it starts. Leave it out and the page works them out: Building from the first commit, and Finishing from the first refresh where every feature was at least built. **Checked:** each has a title and a date, and no two start on the same day. |
+
+A week of code:
+
+| Field | What it holds |
+|---|---|
+| `week` | The Monday that starts the week. It names the week. **Checked:** a Monday. |
+| `date` | The day of the week's last commit. **Checked:** a day in that week. |
+| `commits` | How many commits, merges and bots left out. **Checked:** 1 or more. |
+| `who`, `features` | Who committed, and the ids of the features their files belong to. **Checked:** every id exists. |
+| `title` | Yours. One plain line a client can read on what changed in the product that week. A week without one shows its commit count. |
+| `summary` | Yours, optional. One more sentence on where that left the work. |
+| `wordsFor` | The commit count the title was written for. `map.mjs apply` sets it. When the week grows past it, the scan lists the week again. |
+
+The scan owns every field of a week except `title` and `summary`, and it never touches `moments` or `phases`.
+
+The page works these out on every build and never stores them:
+
+- **Milestones for firsts.** "First feature works in testing" and "First feature proven live" appear on the date of the refresh that first saw them, read from the committed versions of the map. A map that starts after such a first cannot date it, so it is left out.
+- **Now.** The map's `updated` date. The timeline never shows a later day as the present.
+- **The finish.** How fast features have reached testing over the last four weeks of refreshes, carried forward over the features left. It is shown as an assumption with one line on what it rests on. With fewer than two refreshes, or with nothing reaching testing lately, the page shows no finish date and says why.
+
+A map without `timeline` gets exactly the page it had before the Timeline existed: the build leaves out the template's Timeline code and its stepper. That code sits in `template.html` between lines reading `/*<timeline>*/` and `/*</timeline>*/`; keep those lines, and the lines reading `/*__TIMELINE_CSS__*/` and `/*__TIMELINE_JS__*/`, when changing a project's copy. A project's copy without them shows no Timeline, and the build says `TEMPLATE OUT OF DATE`. The stepper itself is `timeline-stepper.js` and `timeline-stepper.css` beside `build.mjs`. They are built files, so leave them alone.
+
 ## A patch
 
 What `map.mjs apply <file>` takes: a JSON object holding only what changes. Every key is optional.
@@ -111,7 +145,11 @@ What `map.mjs apply <file>` takes: a JSON object holding only what changes. Ever
   "rechecked": ["card-payment"],
   "add": [ { "id": "gift-cards", "title": "Gift cards", "part": "checkout", "source": "Client message, 14 Nov", "paths": ["src/payments/giftcard.ts"] } ],
   "remove": ["loyalty-points"],
-  "top": { "recap": "…", "nextSteps": [], "questions": [] }
+  "top": { "recap": "…", "nextSteps": [], "questions": [] },
+  "timeline": {
+    "weeks": { "2026-11-09": { "title": "Voucher codes at checkout and scanning with no signal", "summary": "Both are open as pull requests." } },
+    "moments": [ { "date": "2026-11-19", "kind": "expected", "title": "Vouchers merged", "basis": "An open pull request.", "features": ["vouchers"] } ]
+  }
 }
 ```
 
@@ -120,6 +158,7 @@ What `map.mjs apply <file>` takes: a JSON object holding only what changes. Ever
 - `add`: new features. `status` defaults to `none`.
 - `remove`: feature ids to drop. They are also taken out of flows and work trails.
 - `top`: top-level fields to replace whole, such as `recap`, `headline`, `nextSteps`, `questions`, `pending`, `parked`, `sources`.
+- `timeline`: `weeks` sets `title` and `summary` on weeks the scan found, by the week's Monday. `moments` and `phases` replace those lists whole, and `null` removes one. Never put `timeline` under `top`: that would replace the scan's weeks.
 
 ## history.json
 

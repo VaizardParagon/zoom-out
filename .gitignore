@@ -1,3 +1,6 @@
 # Real client data. Reference only, never committed or shipped.
 reference/
 .playwright-mcp/
+
+# the stepper bundle is built from stepper/ and committed in skill/zoom-out
+stepper/node_modules/

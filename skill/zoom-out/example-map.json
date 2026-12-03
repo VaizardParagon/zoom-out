@@ -82,6 +82,20 @@
   "parked": [
     { "title": "Loyalty points", "note": "Dropped by the client on 4 Nov." }
   ],
+  "timeline": {
+    "firstCommit": "2026-09-18",
+    "weeks": [
+      { "week": "2026-09-14", "date": "2026-09-18", "commits": 6, "who": ["Maya R"], "features": ["search-crossings"], "title": "First version of crossing search", "wordsFor": 6 },
+      { "week": "2026-09-28", "date": "2026-10-02", "commits": 11, "who": ["Sam K", "Lena O"], "features": ["confirm-email", "delay-text"], "title": "Booking confirmation email and the delay text message", "wordsFor": 11 },
+      { "week": "2026-10-26", "date": "2026-10-29", "commits": 9, "who": ["Sam K"], "features": ["vehicle-size"], "title": "Vehicle size check, with its tests", "summary": "The first passing test in the project.", "wordsFor": 9 },
+      { "week": "2026-11-02", "date": "2026-11-05", "commits": 14, "who": ["Lena O", "Maya R"], "features": ["refunds", "card-payment", "e-ticket"], "title": "Refund code and the QR code on the e-ticket", "summary": "Refunds are merged and wait for the client's rule.", "wordsFor": 14 },
+      { "week": "2026-11-09", "date": "2026-11-11", "commits": 17, "who": ["Sam K", "Maya R"], "features": ["offline-scan", "scan", "vouchers", "card-payment"], "title": "Voucher codes at checkout and scanning with no signal", "summary": "Both are open as pull requests.", "wordsFor": 17 }
+    ],
+    "moments": [
+      { "date": "2026-11-10", "kind": "milestone", "title": "First features seen working on the live site", "note": "Build 4c1e9a0.", "features": ["search-crossings", "confirm-email"] },
+      { "date": "2026-11-19", "kind": "expected", "title": "Vouchers and scanning with no signal merged", "basis": "Both are open pull requests.", "features": ["vouchers", "offline-scan"] }
+    ]
+  },
   "matrices": [
     {
       "title": "What each staff role can do",

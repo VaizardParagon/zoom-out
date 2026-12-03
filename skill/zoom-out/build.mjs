@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildTimeline, checkTimeline } from './timeline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(process.argv[2] || '.');
@@ -123,6 +124,8 @@ MXS.forEach((mx, i) => {
   need(mx.questions == null || (Array.isArray(mx.questions) && mx.questions.every(q => typeof q === 'string' && q.trim())), `${n}: questions must be a list of text`);
 });
 dupes(MXS.map(mx => mx && mx.title).filter(Boolean), 'matrix title');
+// The timeline: optional, shown in the page's Timeline view. Its rules are in timeline.mjs.
+checkTimeline(M).forEach(e => errs.push(e));
 if (errs.length) { console.error(`map.json has ${errs.length} problem(s):\n- ${errs.join('\n- ')}`); process.exit(1); }
 
 // Progress over time: the ladder counts in every committed version of the map, plus this one. Read from git, never stored in map.json.
@@ -149,15 +152,24 @@ const template = existsSync(custom) ? readFileSync(custom, 'utf8') : shipped;
 const version = t => { const m = /<meta name="zoom-out-template" content="(\d+)">/.exec(t); return m ? +m[1] : 0; };
 const behind = existsSync(custom) && version(template) < version(shipped);
 const htmlEsc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-// The template's access-table code sits between lines reading /*<matrices>*/ and /*</matrices>*/.
-// A map with matrices keeps that code and loses the marker lines; a map without them loses the whole
-// blocks, so its page is exactly the page it had before access tables existed.
-const MX_BLOCK = /^[ \t]*\/\*<matrices>\*\/\r?\n[\s\S]*?^[ \t]*\/\*<\/matrices>\*\/\r?\n/gm;
-const MX_MARK = /^[ \t]*\/\*<\/?matrices>\*\/\r?\n/gm;
+// The template's access-table code sits between lines reading /*<matrices>*/ and /*</matrices>*/, and its Timeline
+// code between /*<timeline>*/ and /*</timeline>*/. A map that has the thing keeps that code and loses the marker
+// lines; a map without it loses the whole blocks, so its page is exactly the page it had before the thing existed.
+const blocks = name => new RegExp(`^[ \\t]*\\/\\*<${name}>\\*\\/\\r?\\n[\\s\\S]*?^[ \\t]*\\/\\*<\\/${name}>\\*\\/\\r?\\n`, 'gm');
+const marks = name => new RegExp(`^[ \\t]*\\/\\*<\\/?${name}>\\*\\/\\r?\\n`, 'gm');
+const only = (text, name, has) => text.replace(has ? marks(name) : blocks(name), '');
 const mxSupport = template.includes('/*<matrices>*/');
-const fragment = (MXS.length ? template.replace(MX_MARK, '') : template.replace(MX_BLOCK, ''))
+// The Timeline: every moment, phase and step worked out here, so the page only draws. Its stepper is a React
+// component that ships ready-made beside this file (docs/adr/0001 in the skill's repository) and goes into the page
+// only when the map has a timeline.
+const TL = buildTimeline(M, history);
+const tlSupport = template.includes('/*<timeline>*/');
+const beside = name => readFileSync(join(here, name), 'utf8');
+const fragment = only(only(template, 'matrices', MXS.length), 'timeline', TL)
+  .replace('/*__TIMELINE_CSS__*/', () => (TL ? beside('timeline-stepper.css') : ''))
+  .replace('/*__TIMELINE_JS__*/', () => (TL ? beside('timeline-stepper.js').replace(/<\/script/gi, '<\\/script') : ''))
   .replace('__TITLE__', () => htmlEsc(`${M.project} System Map`))
-  .replace('__MAP_JSON__', () => JSON.stringify({ ...M, _history: history }).replace(/</g, '\\u003c'));
+  .replace('__MAP_JSON__', () => JSON.stringify({ ...M, _history: history, ...(TL ? { _timeline: TL } : {}) }).replace(/</g, '\\u003c'));
 writeFileSync(join(dir, 'index.artifact.html'), fragment);
 writeFileSync(join(dir, 'index.html'), `<!doctype html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<style>body{margin:0}</style>\n${fragment}`);
 const ignore = join(dir, '.gitignore');
@@ -194,6 +206,11 @@ if (pathless) say.push(`${pathless} feature(s) have no paths, so every refresh m
 if ((M.pending || []).length) say.push(`${M.pending.length} item(s) waiting for the human's OK.`);
 if (MXS.length) say.push(`Access tables: ${MXS.length} (${MXS.map(mx => `${mx.title}: ${mx.columns.length} columns, ${mx.groups.reduce((a, g) => a + g.rows.length, 0)} rows, ${mx.cells.length} ticks`).join('; ')}).`);
 if (MXS.length && !mxSupport) say.push(`TEMPLATE OUT OF DATE: system-map/template.html has no access tables, so the map's matrices are not shown. Bring the copy up to date (see "Does the default page fit?" in SKILL.md).`);
+if (TL) {
+  const weeks = (M.timeline.weeks || []), bare = weeks.filter(w => !w.title).length;
+  say.push(`Timeline: ${TL.moments.length} moments, ${weeks.length} week(s) of code${bare ? ` (${bare} with no summary yet)` : ''}. ${TL.finish.date ? `Finish ${TL.finish.date}, an assumption.` : TL.finish.basis}`);
+  if (!tlSupport) say.push(`TEMPLATE OUT OF DATE: system-map/template.html has no Timeline, so the map's timeline is not shown. Bring the copy up to date (see "Does the default page fit?" in SKILL.md).`);
+}
 if (behind) say.push(`TEMPLATE OUT OF DATE: system-map/template.html is version ${version(template)} and the skill's is version ${version(shipped)}. Bring the copy up to date (see "Does the default page fit?" in SKILL.md).`);
 say.push(`Template: ${existsSync(custom) ? 'this project\'s own copy' : 'default'}.`, `Page: ${join(dir, 'index.html')}`);
 console.log(say.join('\n'));

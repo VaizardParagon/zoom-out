@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // The cheap half of a refresh: everything that can be computed, so the agent reads and writes only what changed.
 // Run from the repo root.
-//   node map.mjs scan [--all]      stamp today's date, fill people, trail, now, runBy and work.branch from git, print the worklist
+//   node map.mjs scan [--all]      stamp today's date, fill people, trail, now, runBy, work.branch and the timeline's weeks from git, print the worklist
 //   node map.mjs show <id|top> ..  print those features (or the top-level fields) without opening the whole map
 //   node map.mjs apply <patch>     merge a small patch file into the map
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
+import { monday } from './timeline.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = rest.filter(a => a.startsWith('--')), args = rest.filter(a => !a.startsWith('--'));
@@ -61,8 +62,23 @@ if (cmd === 'apply') {
     }));
   }
   merge(M, P.top || {});
+  // The timeline. A week's words go in by the Monday that names the week. The scan owns the rest of a week, so only
+  // title and summary can be set. moments, phases and finish are the agent's own and are replaced whole.
+  const T = P.timeline || {}, tl = M.timeline || (Object.keys(T).length ? (M.timeline = {}) : {});
+  const weeks = tl.weeks || [], strange = Object.keys(T).filter(k => !['weeks', 'moments', 'phases', 'finish'].includes(k));
+  if (strange.length) die(`Patch sets timeline fields that cannot be set: ${strange.join(', ')}. A patch can set weeks, moments, phases and finish.`);
+  const noWeek = Object.keys(T.weeks || {}).filter(k => !weeks.some(w => w.week === k));
+  if (noWeek.length) die(`Patch names weeks the scan has not found: ${noWeek.join(', ')}. A week is named by its Monday, as the scan prints it.`);
+  Object.entries(T.weeks || {}).forEach(([k, words]) => {
+    const other = Object.keys(words || {}).filter(f => f !== 'title' && f !== 'summary');
+    if (other.length) die(`Patch sets ${other.join(', ')} on week ${k}. Only title and summary can be set; the scan fills the rest.`);
+    const w = weeks.find(x => x.week === k);
+    merge(w, words || {});
+    if (w.title) w.wordsFor = w.commits; else delete w.wordsFor;
+  });
+  ['moments', 'phases', 'finish'].forEach(k => { if (k in T) { if (T[k] === null) delete tl[k]; else tl[k] = T[k]; } });
   save();
-  console.log(`Applied: ${changed} feature(s) changed, ${(P.rechecked || []).length} marked rechecked, ${(P.add || []).length} added, ${(P.remove || []).length} removed, top-level fields set: ${Object.keys(P.top || {}).join(', ') || 'none'}.`);
+  console.log(`Applied: ${changed} feature(s) changed, ${(P.rechecked || []).length} marked rechecked, ${(P.add || []).length} added, ${(P.remove || []).length} removed, top-level fields set: ${Object.keys(P.top || {}).join(', ') || 'none'}${Object.keys(T).length ? `, timeline: ${Object.keys(T.weeks || {}).length} week(s) worded${['moments', 'phases', 'finish'].filter(k => k in T).map(k => ', ' + k + ' set').join('')}` : ''}.`);
   process.exit(0);
 }
 
@@ -158,6 +174,36 @@ if (inGit) {
   }
 }
 
+// the timeline: the first commit and one entry per week of code, straight from git. A week is named by its Monday.
+// The agent writes each week's words (title, summary) and nothing here touches them. wordsFor is the commit count the
+// words were written for, so a week that has grown since comes back on the worklist.
+const needWords = [];
+if (inGit) {
+  const tl = M.timeline || (M.timeline = {}), old = Object.fromEntries((tl.weeks || []).map(w => [w.week, w]));
+  const wlog = git('log', 'HEAD', '--no-merges', '--date=short', '--name-only', '--format=%x1e%an%x1f%ae%x1f%ad%x1f%s') || '';
+  const byWeek = new Map(); let first = null;
+  wlog.split('\x1e').filter(Boolean).forEach(block => {
+    const [head, ...files] = block.split('\n');
+    const [name, email, when, subject] = head.split('\x1f');
+    if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(when || '') || bot(name, email)) return;
+    const date = when > today ? today : when, key = monday(date);
+    if (!first || date < first) first = date;
+    const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [] };
+    if (date > w.date) w.date = date;
+    w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || '');
+    files.map(f => f.trim()).filter(Boolean).forEach(f => owners(f).forEach(o => w.features.add(o.id)));
+    byWeek.set(key, w);
+  });
+  if (first) tl.firstCommit = first;
+  tl.weeks = [...byWeek.values()].sort((a, b) => (a.week < b.week ? -1 : 1)).map(w => {
+    const was = old[w.week] || {}, out = { week: w.week, date: w.date, commits: w.commits, who: [...w.who], features: [...w.features] };
+    if (was.title) { out.title = was.title; out.wordsFor = was.wordsFor == null ? was.commits : was.wordsFor; }
+    if (was.summary) out.summary = was.summary;
+    if (!out.title || out.wordsFor !== w.commits) needWords.push({ ...out, subjects: w.subjects });
+    return out;
+  });
+}
+
 M.updated = today;
 save();
 
@@ -181,4 +227,10 @@ work.forEach(f => {
 out.push('', `PLAN DOCUMENTS CHANGED: ${plan.length ? cut(plan, 20) : 'none'}${(M.planPaths || []).length ? '' : ' (no planPaths recorded, so this cannot be told)'}`);
 out.push(`CHANGED FILES IN NO FEATURE: ${unowned.length ? cut(unowned, 30) : 'none'}`);
 out.push(`IN PROGRESS OR BLOCKED, for the tracker check: ${watch.length ? cut(watch.map(f => f.id), 40) : 'none'}`);
+out.push('', `WEEKS OF CODE THAT NEED A SUMMARY: ${needWords.length || 'none'}${needWords.length ? '. Each line is the week, then what was committed in it.' : ''}`);
+needWords.forEach(w => {
+  // the newest subjects last, and no more than eight, so a busy week stays one readable line
+  const subjects = [...new Set(w.subjects.map(x => x.trim()).filter(Boolean))].reverse();
+  out.push(`  ${w.week} · ${w.commits} commit(s) by ${cut(w.who, 4)}${w.features.length ? ` · features: ${cut(w.features, 8)}` : ''}${w.title ? ` · has grown since its summary "${w.title}"` : ''} · ${cut(subjects, 8).replace(/, /g, '; ')}`);
+});
 console.log(out.join('\n'));

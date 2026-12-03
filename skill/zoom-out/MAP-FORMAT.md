@@ -116,14 +116,13 @@ A week of code:
 | Field | What it holds |
 |---|---|
 | `week` | The Monday that starts the week. It names the week. **Checked:** a Monday. |
-| `date` | The day of the week's last commit. **Checked:** a day in that week. |
+| `date` | The latest author date among the commits counted for that week. **Checked:** a day in that week. |
 | `commits` | The number of commits that changed files outside `system-map/`, excluding merges and bots. **Checked:** 1 or more. |
 | `who`, `features` | Who committed, and the ids of the features their files belong to. **Checked:** every id exists. |
 | `title` | Yours. One plain line a client can read on what changed in the product that week. A week without one shows its commit count. |
 | `summary` | Yours, optional. One more sentence on where that left the work. |
 | `wordsFor` | The commit count the title was written for. `map.mjs apply` sets it. When the week grows past it, the scan lists the week again. |
 
-The scan owns every field of a week except `title` and `summary`.
 
 The page works these out on every build and never stores them:
 
@@ -132,7 +131,7 @@ The page works these out on every build and never stores them:
 - **Now.** The map's `updated` date. The timeline never shows a later day as the present.
 - **The finish.** The map compares the counts of features working in testing or proven live on two committed refresh dates. It uses the net increase per day to estimate how long the remaining features will take. With fewer than two refresh dates, or with work remaining and no net increase, the page shows no finish date and says why.
 
-A map without `timeline` gets exactly the page it had before the Timeline existed: the build leaves out the template's Timeline code and its stepper. That code sits in `template.html` between lines reading `/*<timeline>*/` and `/*</timeline>*/`; keep those lines, and the lines reading `/*__TIMELINE_CSS__*/` and `/*__TIMELINE_JS__*/`, when changing a project's copy. A project's copy without them shows no Timeline, and the build says `TEMPLATE OUT OF DATE`. The stepper itself is `timeline-stepper.js` and `timeline-stepper.css` beside `build.mjs`. They are built files, so leave them alone.
+For a map without `timeline`, only the template version changes. The build omits the Timeline code and its stepper. That code sits in `template.html` between lines reading `/*<timeline>*/` and `/*</timeline>*/`; keep those lines, and the lines reading `/*__TIMELINE_CSS__*/` and `/*__TIMELINE_JS__*/`, when changing a project's copy. When a map has a Timeline and the custom template lacks the opening Timeline marker, the build reports `TEMPLATE OUT OF DATE`.
 
 ## A patch
 

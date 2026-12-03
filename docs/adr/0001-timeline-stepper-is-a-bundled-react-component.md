@@ -1,6 +1,6 @@
 # The Timeline's stepper is a bundled React component
 
-The system map page is one plain HTML file with no framework and no build step. The Timeline's stepper is the exception: it is a React component from 21st.dev, used unchanged, bundled with React and its Tailwind classes into one script that ships ready-made inside the skill and that `build.mjs` puts into the page. Harvey chose this on 3 December 2026 so the stepper is the real component and looks the same in every project, where a hand-drawn copy in the page's own HTML and CSS would drift from it.
+The system map ships as one HTML file. Its Timeline uses the vertical stepper from 21st.dev unchanged. The skill ships React and the stepper in a JavaScript bundle alongside a separate Tailwind stylesheet. The builder embeds both in the page. Harvey chose this on 3 December 2026 so the stepper is the real component and looks the same in every project, where a hand-drawn copy in the page's own HTML and CSS would drift from it.
 
 ## Considered Options
 
@@ -9,8 +9,7 @@ The system map page is one plain HTML file with no framework and no build step. 
 
 ## Consequences
 
-- A page with a Timeline is about 330 KB. A page without one is about 140 KB.
 - People who install the skill need nothing extra. The bundle is committed ready-made.
-- Changing the stepper needs `npm` in this repository to rebuild the bundle. Nothing else in the skill needs it.
+- After changing the stepper, run `npm ci` and `npm run build` in `stepper/` and commit the resulting bundle and stylesheet.
 - The component's Tailwind classes are scoped under one class and Tailwind's page reset is off, so the rest of the page keeps its own styles.
 - A map without a Timeline gets the page without the bundle, the way a map without access tables gets the page without their code.

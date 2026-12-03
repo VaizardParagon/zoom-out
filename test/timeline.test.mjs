@@ -235,6 +235,15 @@ test('the scan finds the first commit and one week of code per week, with who an
   assert.match(run.stdout, /2026-10-19 · 2 commit\(s\) by .*search crossings/);
 });
 
+test('a commit that only saves the map is a refresh, not a week of code', () => {
+  const r = repo();
+  r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');
+  r.commit('system-map/history.json', '2026-11-11', 'zoom-out: refresh 2026-11-11');   // week of Mon 9 Nov, the map only
+  r.commit('system-map/index.html', '2026-10-22', 'zoom-out: refresh 2026-10-22');      // same week as the code
+  r.mapmjs('scan');
+  assert.deepEqual(r.read().timeline.weeks.map(w => [w.week, w.commits]), [['2026-10-19', 1]]);
+});
+
 test('a week keeps its words, and comes back on the worklist only when it has grown', () => {
   const r = repo();
   r.commit('src/booking/search.ts', '2026-10-20', 'feat: search crossings');

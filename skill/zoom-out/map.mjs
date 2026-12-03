@@ -186,12 +186,15 @@ if (inGit) {
     const [head, ...files] = block.split('\n');
     const [name, email, when, subject] = head.split('\x1f');
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(when || '') || bot(name, email)) return;
+    // a commit that only saves the map is a refresh, not code
+    const touched = files.map(f => f.trim()).filter(Boolean);
+    if (touched.length && touched.every(f => /^system-map\//.test(f))) return;
     const date = when > today ? today : when, key = monday(date);
     if (!first || date < first) first = date;
     const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [] };
     if (date > w.date) w.date = date;
     w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || '');
-    files.map(f => f.trim()).filter(Boolean).forEach(f => owners(f).forEach(o => w.features.add(o.id)));
+    touched.forEach(f => owners(f).forEach(o => w.features.add(o.id)));
     byWeek.set(key, w);
   });
   if (first) tl.firstCommit = first;

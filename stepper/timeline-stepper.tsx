@@ -54,18 +54,16 @@ function TimelineStepper({ nodes, selected, open, onSelect, onToggle, onAll }: P
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
           {nodes.reduce((a, n) => a + (n.single ? 1 : n.items.length), 0)} moments
         </span>
-        {phases.length > 0 && (
-          <span className="flex gap-1.5">
-            <button type="button" className={ALL} disabled={shown === phases.length} onClick={() => onAll(true)}>
-              <ChevronsUpDown size={13} aria-hidden="true" />
-              Expand all
-            </button>
-            <button type="button" className={ALL} disabled={shown === 0} onClick={() => onAll(false)}>
-              <ChevronsDownUp size={13} aria-hidden="true" />
-              Collapse all
-            </button>
-          </span>
-        )}
+        <span className="flex gap-1.5">
+          <button type="button" className={ALL} disabled={shown === phases.length} onClick={() => onAll(true)}>
+            <ChevronsUpDown size={13} aria-hidden="true" />
+            Expand all
+          </button>
+          <button type="button" className={ALL} disabled={shown === 0} onClick={() => onAll(false)}>
+            <ChevronsDownUp size={13} aria-hidden="true" />
+            Collapse all
+          </button>
+        </span>
       </div>
       <Stepper value={nowAt < 0 ? nodes.length + 1 : nowAt + 1} orientation="vertical" className="w-full">
         {nodes.map((n, idx) => {

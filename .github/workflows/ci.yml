@@ -26,6 +26,8 @@ jobs:
           node --check skill/zoom-out/build.mjs
           node --check skill/zoom-out/map.mjs
           node --check skill/zoom-out/timeline.mjs
+      - name: Install DOM test dependencies
+        run: npm ci --prefix test --no-audit --no-fund
       - name: Run tests
         run: node --test "test/*.test.mjs"
       - name: Build the example map

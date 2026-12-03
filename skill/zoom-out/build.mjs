@@ -6,13 +6,12 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTimeline, checkTimeline } from './timeline.mjs';
+import { buildTimeline, checkTimeline, isDate, ORDER, tallyOf } from './timeline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(process.argv[2] || '.');
 const dir = join(root, 'system-map');
 const mapPath = join(dir, 'map.json');
-const ORDER = ['none', 'progress', 'built', 'tested', 'live'];
 const KINDS = ['decision', 'off', 'build'];
 
 if (!existsSync(mapPath)) { console.error(`No map at ${mapPath}`); process.exit(1); }
@@ -130,16 +129,20 @@ if (errs.length) { console.error(`map.json has ${errs.length} problem(s):\n- ${e
 
 // Progress over time: the ladder counts in every committed version of the map, plus this one. Read from git, never stored in map.json.
 const git = args => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 });
-const tallyOf = m => {
-  const counts = Object.fromEntries(ORDER.map(s => [s, 0]));
-  (m.features || []).forEach(f => { if (f.status in counts) counts[f.status]++; });
-  return { date: m.updated, total: (m.features || []).length, blocked: (m.features || []).filter(f => f.blocked).length, counts };
-};
-let history = [];
-try {
-  const shas = git(['log', '--format=%H', '-n', '60', '--', 'system-map/map.json']).split(/\s+/).filter(Boolean).reverse();
-  for (const sha of shas) { try { const m = JSON.parse(git(['show', `${sha}:./system-map/map.json`])); if (iso(m.updated)) history.push(tallyOf(m)); } catch { /* skip a version that does not parse */ } }
-} catch { /* not a git repo, or no earlier map */ }
+function readHistory(options, validDate) {
+  const points = [];
+  try {
+    const shas = git(['log', '--format=%H', ...options, '--', 'system-map/map.json']).split(/\s+/).filter(Boolean).reverse();
+    for (const sha of shas) {
+      try {
+        const map = JSON.parse(git(['show', `${sha}:./system-map/map.json`]));
+        if (validDate(map.updated)) points.push(tallyOf(map));
+      } catch { /* skip a version that does not parse */ }
+    }
+  } catch { /* not a git repo, or no earlier map */ }
+  return points;
+}
+let history = readHistory(['-n', '60'], iso);
 history.push(tallyOf(M));
 history = [...new Map(history.map(h => [h.date, h])).values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 
@@ -162,7 +165,7 @@ const mxSupport = template.includes('/*<matrices>*/');
 // The Timeline: every moment, phase and step worked out here, so the page only draws. Its stepper is a React
 // component that ships ready-made beside this file (docs/adr/0001 in the skill's repository) and goes into the page
 // only when the map has a timeline.
-const TL = buildTimeline(M, history);
+const TL = M.timeline ? buildTimeline(M, readHistory(['--full-history', '--topo-order'], isDate)) : null;
 const tlSupport = template.includes('/*<timeline>*/');
 const beside = name => readFileSync(join(here, name), 'utf8');
 const fragment = only(only(template, 'matrices', MXS.length), 'timeline', TL)

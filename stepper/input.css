@@ -1,2 +1,4 @@
-@tailwind base;
+@scope (.tw) {
+  @tailwind base;
+}
 @tailwind utilities;

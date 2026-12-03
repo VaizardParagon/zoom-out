@@ -302,13 +302,13 @@
   #tl { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .tl-facts { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: 12px; }
   .tl-facts li { border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 2px 8px; color: var(--muted); }
-  .tl-rail { display: flex; align-items: flex-end; gap: 2px; height: 42px; border-bottom: 1px solid var(--line); }
-  .tl-rail button { flex: 1 1 0; min-width: 2px; padding: 0; border: 0; cursor: pointer; background: #3a3a3a; height: 12px; border-radius: 1px 1px 0 0; }
+  .tl-rail { --space: max(0px, calc(100% / var(--moments) - 1px)); display: flex; align-items: flex-end; overflow-x: auto; gap: min(2px, var(--space)); height: 42px; border-bottom: 1px solid var(--line); }
+  .tl-rail button { flex: 1 1 0; min-width: 1px; padding: 0; border: 0; cursor: pointer; background: #3a3a3a; height: 12px; border-radius: 1px 1px 0 0; }
   .tl-rail .k-meeting { background: var(--fg); height: 26px; }
   .tl-rail .k-milestone { background: var(--muted); height: 19px; }
   .tl-rail .k-now { background: var(--accent); height: 40px; }
   .tl-rail .later, .tl-rail .k-finish, .tl-rail .k-phase { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 19px; }
-  .tl-rail .gap { margin-left: 9px; }
+  .tl-rail .gap { margin-left: clamp(0px, calc(var(--space) - 2px), 9px); }
   .tl-rail button:hover { filter: brightness(1.35); }
   .tl-rail button:focus-visible, .tl-rail button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
   .tl-grid { display: grid; grid-template-columns: minmax(290px, 400px) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -320,7 +320,6 @@
   .tl-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-left: auto; }
   .tl-legend span { display: inline-flex; align-items: flex-end; gap: 6px; }
   .tl-legend i { display: inline-block; width: 7px; height: 9px; background: #3a3a3a; border-radius: 1px 1px 0 0; margin-bottom: 3px; }
-  .tl-legend i.k-meeting { background: var(--fg); height: 15px; }
   .tl-legend i.k-milestone { background: var(--muted); height: 12px; }
   .tl-legend i.later { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 12px; }
   .tl-stage { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 12px; min-height: 250px; min-width: 0; }
@@ -330,9 +329,6 @@
   .tl-title { font-size: clamp(22px, 4vw, 30px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
   .tl-body { display: flex; flex-direction: column; gap: 8px; font-size: 14px; min-width: 0; }
   .tl-lead { font-size: 15px; font-weight: 600; max-width: 62ch; }
-  .tl-lines { display: flex; flex-direction: column; gap: 5px; max-width: 72ch; }
-  .tl-lines li { font-size: 14px; padding-left: 14px; position: relative; overflow-wrap: anywhere; }
-  .tl-lines li::before { content: ""; position: absolute; left: 0; top: .7em; width: 6px; height: 1.5px; background: var(--muted); }
   .tl-feat { gap: 6px; }
   .tl-guess { border-style: dashed; color: var(--muted); font-family: var(--mono); font-size: 11px; }
   .tl-who { flex: none; }
@@ -610,7 +606,6 @@ const TL = M._timeline;
 const TLK = { meeting: ['users', 'Meeting'], week: ['code', 'Code'], milestone: ['flag', 'Milestone'], expected: ['clock', 'Expected'], now: ['pin', 'Now'], finish: ['flag', 'Finish'], phase: ['dash', 'Phase'] };
 const tlWho = e => (e.who || []).length ? `<span class="ini tl-who" title="${esc(e.who.join(', '))}">${e.who.slice(0, 4).map(n => `<i class="av">${esc(init(n))}</i>`).join('')}</span>` : '';
 const tlGuess = e => e.kind === 'expected' || e.kind === 'finish' ? '<span class="badge tl-guess">Assumption</span>' : '';
-const tlLines = list => `<ul class="tl-lines">${list.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`;
 function tlFeats(e) {
   const fs = (e.features || []).map(k => BY[k]).filter(Boolean);
   return fs.length ? `<ul class="feat tl-feat">${fs.slice(0, 6).map(f => `<li>${sqI(f)}<span>${esc(f.title)}</span></li>`).join('')}${fs.length > 6 ? `<li><span class="nx">and ${fs.length - 6} more</span></li>` : ''}</ul>` : '';
@@ -620,12 +615,12 @@ function tlNow() {
   const doing = F.filter(f => f.status === 'progress'), left = F.filter(f => si(f) < 3);
   return `${M.headline ? `<p class="tl-lead">${esc(M.headline)}</p>` : ''}
     ${doing.length ? `<p class="where">Being built</p><ul class="feat tl-feat">${doing.map(f => `<li>${sqI(f)}<span>${esc(f.title)}</span>${f.work && f.work.who ? `<span class="nx">${esc(f.work.who)}</span>` : ''}</li>`).join('')}</ul>` : ''}
-    <p class="where">${left.length} of ${F.length} features still to reach testing${blocked.length ? ` · ${blocked.length} blocked` : ''}</p>`;
+    <p class="where">${left.length} of ${F.length} features still to reach testing · ${blocked.length} blocked</p>`;
 }
 function tlBody(e) {
   if (e.kind === 'now') return tlNow();
   if (e.kind === 'finish') return `<p>${esc(e.basis || '')}</p>`;
-  return `${(e.agreed || []).length ? `<p class="where">Agreed</p>${tlLines(e.agreed)}` : ''}${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.basis ? `<p>${esc(e.basis)}</p>` : ''}${tlFeats(e)}${e.source ? `<p class="where">${esc(e.source)}</p>` : ''}`;
+  return `${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.basis ? `<p>${esc(e.basis)}</p>` : ''}${tlFeats(e)}${e.source ? `<p class="where">${esc(e.source)}</p>` : ''}`;
 }
 function tlStage(e) {
   const ph = TL.phases[e.ph];
@@ -634,10 +629,10 @@ function tlStage(e) {
     <h3 class="tl-title">${esc(e.kind === 'now' ? 'Where the project stands' : e.title)}</h3><div class="tl-body">${tlBody(e)}</div></div>`;
 }
 /* the rail: every moment as one bar, in order, with a gap where a phase ends */
-function tlRail(at) {
+function tlRail() {
   let last = -1;
-  return `<div class="tl-rail">${TL.moments.map(m => { const gap = last !== -1 && m.ph !== last ? ' gap' : ''; last = m.ph; const tip = esc(m.when + ' · ' + m.title);
-    return `<button type="button" class="k-${m.kind}${m.i > TL.nowI ? ' later' : ''}${gap}" data-tl="${m.i}" aria-pressed="${m.i === at}" title="${tip}" aria-label="${tip}"></button>`; }).join('')}</div>`;
+  return `<div class="tl-rail" style="--moments:${TL.moments.length}">${TL.moments.map(m => { const gap = last !== -1 && m.ph !== last ? ' gap' : ''; last = m.ph; const tip = esc(m.when + ' · ' + m.title);
+    return `<button type="button" class="k-${m.kind}${m.i > TL.nowI ? ' later' : ''}${gap}" data-tl="${m.i}" aria-pressed="${m.i === TL.nowI}" title="${tip}" aria-label="${tip}"></button>`; }).join('')}</div>`;
 }
 /*</timeline>*/
 const section = (on, html) => on ? `<section>${html}</section>` : '';
@@ -911,42 +906,58 @@ VIEWS.splice(VIEWS.length - 1, 0, ['access', 'Access', 'table']);
 /*</matrices>*/
 /*<timeline>*/
 VIEWS.splice(1, 0, ['timeline', 'Timeline', 'clock']);
-/* timeline: which moment is picked and which phases are open. Every change redraws the view. */
+/* timeline: which moment is picked and which phases are open. */
 const TLS = { at: TL.nowI, open: [] };
-const tlHost = document.getElementById('tl'), tlBox = document.createElement('div');
-tlBox.className = 'tl-field tw'; tlBox.tabIndex = 0; tlBox.setAttribute('role', 'region'); tlBox.setAttribute('aria-label', 'Moments');
+const tlHost = document.getElementById('tl');
+tlHost.innerHTML = `<ul class="tl-facts"><li>Started ${esc(TL.startText)}</li><li>Day ${TL.day}${TL.days ? ' of ' + TL.days : ''}</li><li>${TL.finish.date ? `Finish ${esc(TL.finish.text)}, assumed` : 'No finish date yet'}</li><li>From git only</li></ul>
+  ${TL.finish.date ? '' : `<p>${esc(TL.finish.basis)}</p>`}
+  ${tlRail()}<div class="tl-grid"><div class="tl-field tw" tabindex="0" role="region" aria-label="Moments"></div><div class="tl-main">
+    <div class="tl-nav"><button class="btn ghost" type="button" data-tl-step="-1">Earlier</button><button class="btn ghost" type="button" data-tl-now>Now</button><button class="btn" type="button" data-tl-step="1">Later</button>
+      <span class="tl-legend"><span><i></i>week of code</span><span><i class="k-milestone"></i>milestone</span><span><i class="later"></i>expected</span></span></div>
+    <div class="tl-detail"></div></div></div>`;
+const tlBox = tlHost.querySelector('.tl-field'), rail = tlHost.querySelector('.tl-rail');
+const earlier = tlHost.querySelector('[data-tl-step="-1"]'), later = tlHost.querySelector('[data-tl-step="1"]');
 /* bring the picked step into the field, below the two buttons that stay at its top */
 function tlReveal() {
+  const bounds = rail.getBoundingClientRect(), bar = rail.children[TLS.at].getBoundingClientRect();
+  if (bar.left < bounds.left) rail.scrollLeft += bar.left - bounds.left;
+  else if (bar.right > bounds.right) rail.scrollLeft += bar.right - bounds.right;
   const on = tlBox.querySelector('[data-picked]'); if (!on) return;
   const a = on.getBoundingClientRect(), b = tlBox.getBoundingClientRect();
   if (b.height && (a.top < b.top + 64 || a.bottom > b.bottom - 8)) tlBox.scrollTop += a.top - b.top - b.height / 3;
 }
 /* reveal is true when the pick came from the rail, a button or a key: the phase that holds the moment opens */
 function tlPaint(reveal) {
-  const top = tlBox.scrollTop, n = TL.moments.length, f = TL.finish;
   const holder = TL.nodes.find(x => x.items.some(m => m.i === TLS.at));
   if (reveal && holder && !TLS.open.includes(holder.key)) TLS.open.push(holder.key);
-  tlHost.innerHTML = `<ul class="tl-facts"><li>Started ${esc(TL.startText)}</li><li>Day ${TL.day}${TL.days ? ' of ' + TL.days : ''}</li><li>${f.date ? `Finish ${esc(f.text)}, assumed` : 'No finish date yet'}</li><li>${TL.meetings ? `From ${TL.meetings} meeting ${TL.meetings === 1 ? 'note' : 'notes'} and git` : 'From git only'}</li></ul>
-    ${tlRail(TLS.at)}<div class="tl-grid"><div id="tl-slot"></div><div class="tl-main">
-      <div class="tl-nav"><button class="btn ghost" type="button" data-tl-step="-1"${TLS.at > 0 ? '' : ' disabled'}>Earlier</button><button class="btn ghost" type="button" data-tl="${TL.nowI}">Now</button><button class="btn" type="button" data-tl-step="1"${TLS.at < n - 1 ? '' : ' disabled'}>Later</button>
-        <span class="tl-legend">${TL.meetings ? '<span><i class="k-meeting"></i>meeting</span>' : ''}<span><i></i>week of code</span><span><i class="k-milestone"></i>milestone</span><span><i class="later"></i>expected</span></span></div>
-      ${tlStage(TL.moments[TLS.at])}</div></div>`;
-  document.getElementById('tl-slot').replaceWith(tlBox);
+  const focus = document.activeElement;
+  const bar = rail.children[TLS.at];
+  rail.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+  bar.setAttribute('aria-pressed', 'true');
+  earlier.disabled = TLS.at === 0;
+  later.disabled = TLS.at === TL.moments.length - 1;
+  tlHost.querySelector('.tl-detail').innerHTML = tlStage(TL.moments[TLS.at]);
   window.TimelineStepper.render(tlBox, { nodes: TL.nodes, selected: TLS.at, open: TLS.open,
-    onSelect: i => { TLS.at = i; tlPaint(false); },
+    onSelect: tlGo,
     onToggle: k => { TLS.open = TLS.open.includes(k) ? TLS.open.filter(x => x !== k) : TLS.open.concat(k); tlPaint(false); },
     onAll: on => { TLS.open = on ? TL.nodes.filter(x => !x.single).map(x => x.key) : []; tlPaint(false); if (!on) tlBox.scrollTop = 0; } });
-  tlBox.scrollTop = top;
-  if (reveal) tlReveal();
+  if (tlHost.contains(focus) && focus.disabled) {
+    const next = tlBox.contains(focus) ? focus.parentElement.querySelector('button:enabled') : tlHost.querySelector('[data-tl-now]');
+    if (next) next.focus();
+  }
+  if (reveal) {
+    tlReveal();
+    if (rail.contains(focus)) bar.focus({ preventScroll: true });
+  }
 }
-function tlGo(to, focus) {
+function tlGo(to) {
   if (to < 0 || to >= TL.moments.length) return;
   TLS.at = to; tlPaint(true);
-  const again = focus && tlHost.querySelector(focus); if (again && !again.disabled) again.focus();
 }
 tlHost.addEventListener('click', e => {
-  const b = e.target.closest('[data-tl], [data-tl-step]'); if (!b) return;
-  if (b.dataset.tl != null) tlGo(+b.dataset.tl, `[data-tl="${b.dataset.tl}"]`); else tlGo(TLS.at + +b.dataset.tlStep, `[data-tl-step="${b.dataset.tlStep}"]`);
+  const b = e.target.closest('[data-tl], [data-tl-step], [data-tl-now]'); if (!b) return;
+  if (b.hasAttribute('data-tl-now')) tlGo(TL.nowI);
+  else tlGo(b.dataset.tl != null ? +b.dataset.tl : TLS.at + +b.dataset.tlStep);
 });
 /* the left and right arrow keys do what Earlier and Later do */
 addEventListener('keydown', e => {

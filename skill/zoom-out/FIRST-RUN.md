@@ -22,4 +22,4 @@ The plan is the source of the promise. Code is only a cross-check: a feature nob
 
 6. **Check the page fits** (see "Does the default page fit?" in `SKILL.md`). Set `hasLive` to false when the project has no live site.
 
-7. **Write the map and run a full Refresh.** Write `system-map/map.json` with every feature at `none`, then follow Refresh in `SKILL.md` using `map.mjs scan --all`, so every feature is rechecked once. `MAP-FORMAT.md` has the format. The first scan lists every week of code since the first commit as needing a summary. Give each one a title from its line in the scan alone, and read further only for the last four weeks.
+7. **Write the map and run a full Refresh.** Write `system-map/map.json` with every feature at `none`, then follow Refresh in `SKILL.md` using `map.mjs scan --all`, so every feature is rechecked once. `MAP-FORMAT.md` has the format. The first scan lists every week of code since the first commit as needing a summary. Write each title from its commit subjects. When a line omits subjects, run the printed `git log` command and read the rest. Inspect the changes themselves for the last four weeks.

@@ -43,6 +43,7 @@ if (cmd === 'apply') {
   const merge = (obj, patch) => Object.entries(patch).forEach(([k, v]) => { if (v === null) delete obj[k]; else obj[k] = v; });
   const unknown = [...Object.keys(P.features || {}), ...(P.rechecked || []), ...(P.remove || [])].filter(id => !byId[id]);
   if (unknown.length) die(`Patch names features that do not exist: ${unknown.join(', ')}`);
+  if (Object.hasOwn(P.top || {}, 'timeline')) die('Use timeline.weeks to set weekly wording. top.timeline would replace the scanned weeks.');
   let changed = 0;
   Object.entries(P.features || {}).forEach(([id, p]) => {
     merge(byId[id], p);
@@ -56,34 +57,38 @@ if (cmd === 'apply') {
     M.features = feats.filter(f => !gone.has(f.id));
     const keep = ids => (ids || []).filter(id => !gone.has(id));
     (M.people || []).forEach(p => { p.now = keep(p.now); (p.trail || []).forEach(t => { t.features = keep(t.features); }); p.trail = (p.trail || []).filter(t => t.features.length); });
+    for (const record of [...(M.timeline?.weeks || []), ...(M.timeline?.moments || [])]) {
+      if (Array.isArray(record.features)) record.features = keep(record.features);
+    }
     (M.flows || []).forEach(fl => (fl.steps || []).forEach(st => {
       if (Array.isArray(st.features)) st.features = keep(st.features);
       else Object.keys(st.features || {}).forEach(l => { st.features[l] = keep(st.features[l]); });
     }));
   }
   merge(M, P.top || {});
-  // The timeline. A week's words go in by the Monday that names the week. The scan owns the rest of a week, so only
-  // title and summary can be set. moments, phases and finish are the agent's own and are replaced whole.
-  const T = P.timeline || {}, tl = M.timeline || (Object.keys(T).length ? (M.timeline = {}) : {});
-  const weeks = tl.weeks || [], strange = Object.keys(T).filter(k => !['weeks', 'moments', 'phases', 'finish'].includes(k));
-  if (strange.length) die(`Patch sets timeline fields that cannot be set: ${strange.join(', ')}. A patch can set weeks, moments, phases and finish.`);
+  const T = P.timeline ?? {}, weeks = M.timeline?.weeks || [];
+  if (typeof T !== 'object' || Array.isArray(T) || Object.keys(T).some(k => k !== 'weeks')) die('A timeline patch can set only weeks.');
+  if ('weeks' in T && (!T.weeks || typeof T.weeks !== 'object' || Array.isArray(T.weeks))) die('timeline.weeks must be an object keyed by Monday.');
   const noWeek = Object.keys(T.weeks || {}).filter(k => !weeks.some(w => w.week === k));
   if (noWeek.length) die(`Patch names weeks the scan has not found: ${noWeek.join(', ')}. A week is named by its Monday, as the scan prints it.`);
   Object.entries(T.weeks || {}).forEach(([k, words]) => {
-    const other = Object.keys(words || {}).filter(f => f !== 'title' && f !== 'summary');
+    if (!words || typeof words !== 'object' || Array.isArray(words)) die(`Week ${k} needs an object with title or summary.`);
+    const other = Object.keys(words).filter(f => f !== 'title' && f !== 'summary');
     if (other.length) die(`Patch sets ${other.join(', ')} on week ${k}. Only title and summary can be set; the scan fills the rest.`);
     const w = weeks.find(x => x.week === k);
-    merge(w, words || {});
+    if (words.title != null && !(typeof words.title === 'string' && words.title.trim())) die(`Week ${k} needs a title in plain text.`);
+    if (words.summary != null && typeof words.summary !== 'string') die(`Week ${k} needs a summary in plain text.`);
+    merge(w, words);
     if (w.title) w.wordsFor = w.commits; else delete w.wordsFor;
   });
-  ['moments', 'phases', 'finish'].forEach(k => { if (k in T) { if (T[k] === null) delete tl[k]; else tl[k] = T[k]; } });
   save();
-  console.log(`Applied: ${changed} feature(s) changed, ${(P.rechecked || []).length} marked rechecked, ${(P.add || []).length} added, ${(P.remove || []).length} removed, top-level fields set: ${Object.keys(P.top || {}).join(', ') || 'none'}${Object.keys(T).length ? `, timeline: ${Object.keys(T.weeks || {}).length} week(s) worded${['moments', 'phases', 'finish'].filter(k => k in T).map(k => ', ' + k + ' set').join('')}` : ''}.`);
+  console.log(`Applied: ${changed} feature(s) changed, ${(P.rechecked || []).length} marked rechecked, ${(P.add || []).length} added, ${(P.remove || []).length} removed, top-level fields set: ${Object.keys(P.top || {}).join(', ') || 'none'}${Object.keys(T).length ? `, timeline: ${Object.keys(T.weeks || {}).length} week(s) worded` : ''}.`);
   process.exit(0);
 }
 
 // ---------------------------------------------------------------- scan
-const git = (...a) => { try { return execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }).trim(); } catch { return null; } };
+const readGit = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }).trim();
+const git = (...args) => { try { return readGit(...args); } catch { return null; } };
 const lines = s => (s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const escRx = s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 const globRx = p => new RegExp('^' + p.split('**').map(part => part.split('*').map(escRx).join('[^/]*')).join('.*') + '$');
@@ -180,29 +185,35 @@ if (inGit) {
 const needWords = [];
 if (inGit) {
   const tl = M.timeline || (M.timeline = {}), old = Object.fromEntries((tl.weeks || []).map(w => [w.week, w]));
-  const wlog = git('log', 'HEAD', '--no-merges', '--date=short', '--name-only', '--format=%x1e%an%x1f%ae%x1f%ad%x1f%s') || '';
-  const byWeek = new Map(); let first = null;
+  let wlog;
+  try {
+    if (readGit('rev-parse', '--is-shallow-repository') !== 'false') die('The checkout is shallow. Fetch the complete history before scanning.');
+    const roots = readGit('log', 'HEAD', '--max-parents=0', '--date=short', '--format=%ad');
+    tl.firstCommit = lines(roots).sort()[0];
+    wlog = readGit('log', 'HEAD', '--no-merges', '--date=short', '--name-only', '--format=%x1e%an%x1f%ae%x1f%ad%x1f%h%x1f%s');
+  } catch (err) {
+    die(`Could not read the complete commit history: ${err.stderr?.trim() || err.message}`);
+  }
+  const byWeek = new Map();
   wlog.split('\x1e').filter(Boolean).forEach(block => {
     const [head, ...files] = block.split('\n');
-    const [name, email, when, subject] = head.split('\x1f');
+    const [name, email, when, sha, subject] = head.split('\x1f');
     if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(when || '') || bot(name, email)) return;
     // a commit that only saves the map is a refresh, not code
     const touched = files.map(f => f.trim()).filter(Boolean);
     if (touched.length && touched.every(f => /^system-map\//.test(f))) return;
     const date = when > today ? today : when, key = monday(date);
-    if (!first || date < first) first = date;
-    const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [] };
+    const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [], shas: [] };
     if (date > w.date) w.date = date;
-    w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || '');
+    w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || ''); w.shas.push(sha);
     touched.forEach(f => owners(f).forEach(o => w.features.add(o.id)));
     byWeek.set(key, w);
   });
-  if (first) tl.firstCommit = first;
   tl.weeks = [...byWeek.values()].sort((a, b) => (a.week < b.week ? -1 : 1)).map(w => {
     const was = old[w.week] || {}, out = { week: w.week, date: w.date, commits: w.commits, who: [...w.who], features: [...w.features] };
     if (was.title) { out.title = was.title; out.wordsFor = was.wordsFor == null ? was.commits : was.wordsFor; }
     if (was.summary) out.summary = was.summary;
-    if (!out.title || out.wordsFor !== w.commits) needWords.push({ ...out, subjects: w.subjects });
+    if (!out.title || w.commits > out.wordsFor) needWords.push({ ...out, subjects: w.subjects, shas: w.shas });
     return out;
   });
 }
@@ -233,7 +244,8 @@ out.push(`IN PROGRESS OR BLOCKED, for the tracker check: ${watch.length ? cut(wa
 out.push('', `WEEKS OF CODE THAT NEED A SUMMARY: ${needWords.length || 'none'}${needWords.length ? '. Each line is the week, then what was committed in it.' : ''}`);
 needWords.forEach(w => {
   // the newest subjects last, and no more than eight, so a busy week stays one readable line
-  const subjects = [...new Set(w.subjects.map(x => x.trim()).filter(Boolean))].reverse();
-  out.push(`  ${w.week} · ${w.commits} commit(s) by ${cut(w.who, 4)}${w.features.length ? ` · features: ${cut(w.features, 8)}` : ''}${w.title ? ` · has grown since its summary "${w.title}"` : ''} · ${cut(subjects, 8).replace(/, /g, '; ')}`);
+  const subjects = w.subjects.reverse();
+  out.push(`  ${w.week} · ${w.commits} commit(s) by ${cut(w.who, 4)}${w.features.length ? ` · features: ${cut(w.features, 8)}` : ''}${w.title ? ` · has grown since its summary "${w.title}"` : ''} · ${subjects.slice(0, 8).join('; ')}${subjects.length > 8 ? ` (+${subjects.length - 8} more)` : ''}`);
+  if (subjects.length > 8) out.push(`    git log --no-walk=unsorted --format=%s ${w.shas.reverse().join(' ')}`);
 });
 console.log(out.join('\n'));

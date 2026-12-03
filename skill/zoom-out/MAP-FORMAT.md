@@ -110,8 +110,6 @@ The Timeline view shows the project from its first commit to its finish as a lis
 |---|---|
 | `firstCommit` | The date of the first commit. The scan fills it. It becomes the "First commit" milestone and the start of the timeline. **Checked:** a date. |
 | `weeks` | One entry per week that has commits. See the next table. The scan fills it. |
-| `moments` | Moments you add, each with `date`, `kind` and `title`. `kind` is `milestone` for a first that git cannot show (staging went up, the client first used it), or `expected` for something after now. Optional: `note` (one sentence), `features` (ids), `who` (names), `source` (where you read it). An `expected` moment needs `basis`: the one thing its date rests on. **Checked.** |
-| `phases` | Optional. Named stretches of the project, each with `title` and `from`, the date it starts. Leave it out and the page works them out: Building from the first commit, and Finishing from the first refresh where every feature was at least built. **Checked:** each has a title and a date, and no two start on the same day. |
 
 A week of code:
 
@@ -125,11 +123,12 @@ A week of code:
 | `summary` | Yours, optional. One more sentence on where that left the work. |
 | `wordsFor` | The commit count the title was written for. `map.mjs apply` sets it. When the week grows past it, the scan lists the week again. |
 
-The scan owns every field of a week except `title` and `summary`, and it never touches `moments` or `phases`.
+The scan owns every field of a week except `title` and `summary`.
 
 The page works these out on every build and never stores them:
 
-- **Milestones for firsts.** "First feature works in testing" and "First feature proven live" appear on the date of the refresh that first saw them, read from the committed versions of the map. A map that starts after such a first cannot date it, so it is left out.
+- **Milestones for firsts.** "First feature works in testing" and "First feature proven live" appear on the date of the refresh that first saw them, using the committed versions of the map and the current refresh. A map that starts after such a first cannot date it, so it is left out.
+- **Phases.** Building starts at the first commit. Finishing starts at the first refresh where every feature was at least built.
 - **Now.** The map's `updated` date. The timeline never shows a later day as the present.
 - **The finish.** How fast features have reached testing over the last four weeks of refreshes, carried forward over the features left. It is shown as an assumption with one line on what it rests on. With fewer than two refreshes, or with nothing reaching testing lately, the page shows no finish date and says why.
 
@@ -147,8 +146,7 @@ What `map.mjs apply <file>` takes: a JSON object holding only what changes. Ever
   "remove": ["loyalty-points"],
   "top": { "recap": "…", "nextSteps": [], "questions": [] },
   "timeline": {
-    "weeks": { "2026-11-09": { "title": "Voucher codes at checkout and scanning with no signal", "summary": "Both are open as pull requests." } },
-    "moments": [ { "date": "2026-11-19", "kind": "expected", "title": "Vouchers merged", "basis": "An open pull request.", "features": ["vouchers"] } ]
+    "weeks": { "2026-11-09": { "title": "Voucher codes at checkout and scanning with no signal", "summary": "Both are open as pull requests." } }
   }
 }
 ```
@@ -156,9 +154,9 @@ What `map.mjs apply <file>` takes: a JSON object holding only what changes. Ever
 - `features`: fields to set on a feature, by id. `null` removes a field. Setting `status` or `evidence` stamps `checked` with today.
 - `rechecked`: features you looked at and left unchanged. Their `checked` is stamped.
 - `add`: new features. `status` defaults to `none`.
-- `remove`: feature ids to drop. They are also taken out of flows and work trails.
+- `remove`: feature ids to drop. They are also taken out of flows, work trails, weekly summaries and moments.
 - `top`: top-level fields to replace whole, such as `recap`, `headline`, `nextSteps`, `questions`, `pending`, `parked`, `sources`.
-- `timeline`: `weeks` sets `title` and `summary` on weeks the scan found, by the week's Monday. `moments` and `phases` replace those lists whole, and `null` removes one. Never put `timeline` under `top`: that would replace the scan's weeks.
+- `timeline`: `weeks` sets `title` and `summary` on weeks the scan found, by the week's Monday. The patch refuses `top.timeline`.
 
 ## history.json
 

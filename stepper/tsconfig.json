@@ -1,0 +1,1 @@
+{ "compilerOptions": { "jsx": "react-jsx", "baseUrl": ".", "paths": { "@/*": ["./*"] }, "strict": true, "module": "esnext", "moduleResolution": "bundler", "target": "es2020" } }

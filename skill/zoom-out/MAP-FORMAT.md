@@ -30,6 +30,7 @@
 | `pending` | Proposals waiting for the human's OK: `title`, `note`, `source`. |
 | `parked` | Features not in this release: `title`, `note`. |
 | `matrices` | Optional access tables, such as which account type can do what. See "A matrix" below. The page gets an **Access** view only when this list has at least one matrix. **Checked.** |
+| `timeline` | The project in time. See "The timeline" below. `map.mjs scan` creates it in a git repository. The page gets a **Timeline** view only when the map has it. **Checked.** |
 
 ## A part (box)
 
@@ -101,6 +102,37 @@ The page draws each matrix as a real table with column and row headers; each tic
 
 A map without `matrices` gets exactly the page it had before access tables existed: the build leaves the template's access-table code out. That code sits in `template.html` between lines reading `/*<matrices>*/` and `/*</matrices>*/`; keep those lines when changing a project's copy. A project's copy without them shows no access table, and the build says `TEMPLATE OUT OF DATE`.
 
+## The timeline
+
+The Timeline view shows the project from its first commit to its finish as a list of **moments**: one weekly summary per week of code, milestones, now, and what is expected. `map.mjs scan` fills what git can tell. You write the words.
+
+| Field | What it holds |
+|---|---|
+| `firstCommit` | The date of the first commit. The scan fills it. It becomes the "First commit" milestone and the start of the timeline. **Checked:** a date. |
+| `weeks` | One entry per week with a commit that changed files outside `system-map/`. See the next table. The scan fills it. |
+
+A week of code:
+
+| Field | What it holds |
+|---|---|
+| `week` | The Monday that starts the week. It names the week. **Checked:** a Monday. |
+| `date` | The latest author date among the commits counted for that week. **Checked:** a day in that week. |
+| `commits` | The number of commits that changed files outside `system-map/`, excluding merges and bots. **Checked:** 1 or more. |
+| `who`, `features` | Who committed, and the ids of the features their files belong to. **Checked:** every id exists. |
+| `title` | Yours. One plain line a client can read on what changed in the product that week. A week without one shows its commit count. |
+| `summary` | Yours, optional. One more sentence on where that left the work. |
+| `wordsFor` | The commit count the title was written for. `map.mjs apply` sets it. When the week grows past it, the scan lists the week again. |
+
+
+The page works these out on every build and never stores them:
+
+- **Milestones for firsts.** "First feature works in testing" and "First feature proven live" appear on the date of the refresh that first saw them, using the committed versions of the map and the current refresh. A map that starts after such a first cannot date it, so it is left out.
+- **Phases.** Building starts at the first commit. Finishing starts at the first refresh where every feature was at least built.
+- **Now.** The map's `updated` date. The timeline never shows a later day as the present.
+- **The finish.** The map compares the counts of features working in testing or proven live on two committed refresh dates. It uses the net increase per day to estimate how long the remaining features will take. With fewer than two refresh dates, or with work remaining and no net increase, the page shows no finish date and says why.
+
+For a map without `timeline`, only the template version changes. The build omits the Timeline code and its stepper. That code sits in `template.html` between lines reading `/*<timeline>*/` and `/*</timeline>*/`; keep those lines, and the lines reading `/*__TIMELINE_CSS__*/` and `/*__TIMELINE_JS__*/`, when changing a project's copy. When a map has a Timeline and the custom template lacks the opening Timeline marker, the build reports `TEMPLATE OUT OF DATE`.
+
 ## A patch
 
 What `map.mjs apply <file>` takes: a JSON object holding only what changes. Every key is optional.
@@ -111,15 +143,19 @@ What `map.mjs apply <file>` takes: a JSON object holding only what changes. Ever
   "rechecked": ["card-payment"],
   "add": [ { "id": "gift-cards", "title": "Gift cards", "part": "checkout", "source": "Client message, 14 Nov", "paths": ["src/payments/giftcard.ts"] } ],
   "remove": ["loyalty-points"],
-  "top": { "recap": "…", "nextSteps": [], "questions": [] }
+  "top": { "recap": "…", "nextSteps": [], "questions": [] },
+  "timeline": {
+    "weeks": { "2026-11-09": { "title": "Voucher codes at checkout and scanning with no signal", "summary": "Both are open as pull requests." } }
+  }
 }
 ```
 
 - `features`: fields to set on a feature, by id. `null` removes a field. Setting `status` or `evidence` stamps `checked` with today.
 - `rechecked`: features you looked at and left unchanged. Their `checked` is stamped.
 - `add`: new features. `status` defaults to `none`.
-- `remove`: feature ids to drop. They are also taken out of flows and work trails.
+- `remove`: feature ids to drop. They are also taken out of flows, work trails, weekly summaries and moments.
 - `top`: top-level fields to replace whole, such as `recap`, `headline`, `nextSteps`, `questions`, `pending`, `parked`, `sources`.
+- `timeline`: `weeks` sets `title` and `summary` on weeks the scan found, by the week's Monday. The patch refuses `top.timeline`.
 
 ## history.json
 

@@ -9,7 +9,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 
 const skill = fileURLToPath(new URL('../skill/zoom-out/', import.meta.url));
 
-function openTimeline(t, timeline) {
+function openTimeline(t, timeline, configure) {
   const root = mkdtempSync(join(tmpdir(), 'zoom-out-page-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, 'system-map');
@@ -17,6 +17,7 @@ function openTimeline(t, timeline) {
   const map = JSON.parse(readFileSync(join(skill, 'example-map.json'), 'utf8'));
   map.timeline = timeline;
   for (const feature of map.features) delete feature.blocked;
+  if (configure) configure(map);
   writeFileSync(join(dir, 'map.json'), JSON.stringify(map));
   execFileSync(process.execPath, [join(skill, 'build.mjs'), root]);
   const console = new VirtualConsole();
@@ -57,6 +58,44 @@ test('the first refresh opens on Now with its blocked count and reason for havin
   const field = panel.querySelector('[aria-label="Moments"]');
   assert.equal(button(field, 'Expand all').disabled, true);
   assert.equal(button(field, 'Collapse all').disabled, true);
+});
+
+test('Now shows the tracker assignee or all current git contributors for each feature', t => {
+  const { panel } = openTimeline(t, {}, map => {
+    Object.assign(map.features.find(f => f.id === 'group-booking'), { status: 'progress', evidence: 'An open pull request.' });
+    map.features.find(f => f.id === 'vouchers').work = { branch: 'feat/vouchers' };
+    map.people = [
+      { name: 'Maya R', now: ['vouchers', 'offline-scan'] },
+      { name: 'Lena O', now: ['vouchers'] },
+      { name: 'Past contributor', trail: [{ date: '2026-11-03', summary: 'Reviewed vouchers.', features: ['vouchers'] }] },
+    ];
+  });
+  const rows = [...panel.querySelectorAll('.tl-body li')];
+  const vouchers = rows.find(row => row.textContent.includes('Vouchers'));
+  assert.match(vouchers.textContent, /git/i);
+  assert.match(vouchers.textContent, /Maya R/);
+  assert.match(vouchers.textContent, /Lena O/);
+  assert.doesNotMatch(vouchers.textContent, /Past contributor/);
+  assert.ok(rows.some(row => row.textContent === 'Group booking for ten or more'));
+  const scan = rows.find(row => row.textContent.includes('Scan with no signal'));
+  assert.match(scan.textContent, /Sam K/);
+  assert.doesNotMatch(scan.textContent, /Maya R|git/i);
+});
+
+test('pending Finishing has no date on the rail, in the stepper or in its detail', t => {
+  const { panel } = openTimeline(t, {});
+  const bar = panel.querySelector('.tl-rail button[aria-label*="Finishing"]');
+  const label = bar.getAttribute('aria-label');
+  assert.match(label, /Not started/);
+  assert.doesNotMatch(label, /\d/);
+  assert.equal(bar.title, label);
+  const field = panel.querySelector('[aria-label="Moments"]');
+  const pending = [...field.querySelectorAll('button')].find(b => b.textContent.includes('Finishing'));
+  assert.match(pending.textContent, /Not started/);
+  bar.click();
+  assert.equal(panel.querySelector('.tl-title').textContent, 'Finishing');
+  assert.match(panel.querySelector('.tl-kind').textContent, /Not started/);
+  assert.doesNotMatch(panel.querySelector('.tl-stage').textContent, /Building|12 Nov/);
 });
 
 test('a phase, a meeting and the Now button retain keyboard focus when selected', t => {

@@ -613,8 +613,16 @@ function tlFeats(e) {
 /* now: what a person can do today, what is being built and by whom, and how much is left */
 function tlNow() {
   const doing = F.filter(f => f.status === 'progress'), left = F.filter(f => si(f) < 3);
+  const rows = doing.map(f => {
+    let who = f.work && f.work.who;
+    if (!who) {
+      const contributors = PEOPLE.filter(p => (p.now || []).includes(f.id)).map(p => p.name);
+      if (contributors.length) who = 'Working on this in git: ' + contributors.join(', ');
+    }
+    return `<li>${sqI(f)}<span>${esc(f.title)}</span>${who ? `<span class="nx">${esc(who)}</span>` : ''}</li>`;
+  });
   return `${M.headline ? `<p class="tl-lead">${esc(M.headline)}</p>` : ''}
-    ${doing.length ? `<p class="where">Being built</p><ul class="feat tl-feat">${doing.map(f => `<li>${sqI(f)}<span>${esc(f.title)}</span>${f.work && f.work.who ? `<span class="nx">${esc(f.work.who)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+    ${doing.length ? `<p class="where">Being built</p><ul class="feat tl-feat">${rows.join('')}</ul>` : ''}
     <p class="where">${left.length} of ${F.length} features still to reach testing · ${blocked.length} blocked</p>`;
 }
 function tlBody(e) {
@@ -623,9 +631,9 @@ function tlBody(e) {
   return `${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.basis ? `<p>${esc(e.basis)}</p>` : ''}${tlFeats(e)}${e.source ? `<p class="where">${esc(e.source)}</p>` : ''}`;
 }
 function tlStage(e) {
-  const ph = TL.phases[e.ph];
+  const ph = e.kind === 'phase' ? null : TL.phases[e.ph];
   return `<div class="tl-stage k-${e.kind}"><p class="eyebrow">${e.i + 1} of ${TL.moments.length}${ph ? ' · ' + esc(ph.title) : ''}</p>
-    <div class="tl-kind">${ic(TLK[e.kind][0])}<span>${TLK[e.kind][1]}${e.kind === 'phase' ? '' : ' · ' + esc(e.when)}</span>${tlGuess(e)}${tlWho(e)}</div>
+    <div class="tl-kind">${ic(TLK[e.kind][0])}<span>${TLK[e.kind][1]} · ${esc(e.when)}</span>${tlGuess(e)}${tlWho(e)}</div>
     <h3 class="tl-title">${esc(e.kind === 'now' ? 'Where the project stands' : e.title)}</h3><div class="tl-body">${tlBody(e)}</div></div>`;
 }
 /* the rail: every moment as one bar, in order, with a gap where a phase ends */

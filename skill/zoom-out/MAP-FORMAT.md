@@ -109,7 +109,7 @@ The Timeline view shows the project from its first commit to its finish as a lis
 | Field | What it holds |
 |---|---|
 | `firstCommit` | The date of the first commit. The scan fills it. It becomes the "First commit" milestone and the start of the timeline. **Checked:** a date. |
-| `weeks` | One entry per week that has commits. See the next table. The scan fills it. |
+| `weeks` | One entry per week with a commit that changed files outside `system-map/`. See the next table. The scan fills it. |
 
 A week of code:
 
@@ -117,7 +117,7 @@ A week of code:
 |---|---|
 | `week` | The Monday that starts the week. It names the week. **Checked:** a Monday. |
 | `date` | The day of the week's last commit. **Checked:** a day in that week. |
-| `commits` | How many commits, merges and bots left out. **Checked:** 1 or more. |
+| `commits` | The number of commits that changed files outside `system-map/`, excluding merges and bots. **Checked:** 1 or more. |
 | `who`, `features` | Who committed, and the ids of the features their files belong to. **Checked:** every id exists. |
 | `title` | Yours. One plain line a client can read on what changed in the product that week. A week without one shows its commit count. |
 | `summary` | Yours, optional. One more sentence on where that left the work. |
@@ -130,7 +130,7 @@ The page works these out on every build and never stores them:
 - **Milestones for firsts.** "First feature works in testing" and "First feature proven live" appear on the date of the refresh that first saw them, using the committed versions of the map and the current refresh. A map that starts after such a first cannot date it, so it is left out.
 - **Phases.** Building starts at the first commit. Finishing starts at the first refresh where every feature was at least built.
 - **Now.** The map's `updated` date. The timeline never shows a later day as the present.
-- **The finish.** How fast features have reached testing over the last four weeks of refreshes, carried forward over the features left. It is shown as an assumption with one line on what it rests on. With fewer than two refreshes, or with nothing reaching testing lately, the page shows no finish date and says why.
+- **The finish.** The map compares the counts of features working in testing or proven live on two committed refresh dates. It uses the net increase per day to estimate how long the remaining features will take. With fewer than two refresh dates, or with work remaining and no net increase, the page shows no finish date and says why.
 
 A map without `timeline` gets exactly the page it had before the Timeline existed: the build leaves out the template's Timeline code and its stepper. That code sits in `template.html` between lines reading `/*<timeline>*/` and `/*</timeline>*/`; keep those lines, and the lines reading `/*__TIMELINE_CSS__*/` and `/*__TIMELINE_JS__*/`, when changing a project's copy. A project's copy without them shows no Timeline, and the build says `TEMPLATE OUT OF DATE`. The stepper itself is `timeline-stepper.js` and `timeline-stepper.css` beside `build.mjs`. They are built files, so leave them alone.
 

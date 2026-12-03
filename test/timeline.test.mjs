@@ -1,10 +1,10 @@
 // Checks the Timeline: what timeline.mjs works out, what the build puts in the page, and what the scan reads from git.
 // Run: node --test "test/*.test.mjs"
 // Dates are checked against the 2026 calendar, where 19 October and 9 November are Mondays.
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, renameSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +21,14 @@ const small = (timeline, over = {}) => structuredClone({
   links: [], timeline, ...over,
 });
 
+function temporaryRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
 function build(map, template) {
-  const root = mkdtempSync(join(tmpdir(), 'zoom-out-timeline-'));
+  const root = temporaryRoot('zoom-out-timeline-');
   mkdirSync(join(root, 'system-map'));
   writeFileSync(join(root, 'system-map', 'map.json'), JSON.stringify(map, null, 2));
   if (template) writeFileSync(join(root, 'system-map', 'template.html'), template);
@@ -46,8 +52,8 @@ test('the finish is worked out from the pace of features reaching testing', () =
   // 2 of 12 done on 1 Nov, 6 of 12 on 15 Nov: 4 in 14 days, so 2 a week. 6 are left, which is 21 days more.
   const f = pacedFinish([tally('2026-11-01', 12, { tested: 2, none: 10 }), tally('2026-11-15', 12, { tested: 4, live: 2, none: 6 })], '2026-11-15');
   assert.equal(f.date, '2026-12-06');
-  assert.match(f.basis, /6 of 12 features/);
-  assert.match(f.basis, /about 2 a week/);
+  assert.match(f.basis, /2 on 1 Nov 2026 and 6 on 15 Nov 2026/);
+  assert.match(f.basis, /remaining 6 features would take about 21 days/);
 });
 
 test('with fewer than two refreshes there is no finish date, and the reason is given', () => {
@@ -59,10 +65,13 @@ test('with fewer than two refreshes there is no finish date, and the reason is g
   assert.ok(!t.moments.some(m => m.kind === 'finish'), 'no Finish moment is shown without a date');
 });
 
-test('when nothing has reached testing lately there is no finish date', () => {
-  const f = pacedFinish([tally('2026-11-01', 12, { tested: 4, none: 8 }), tally('2026-11-15', 12, { tested: 4, none: 8 })], '2026-11-15');
-  assert.equal(f.date, null);
-  assert.match(f.basis, /No feature has reached testing since 1 Nov 2026/);
+test('a flat or falling tested count gives no finish date', () => {
+  for (const count of [4, 3]) {
+    const f = pacedFinish([tally('2026-11-01', 12, { tested: 4, none: 8 }), tally('2026-11-15', 12, { tested: count, none: 12 - count })], '2026-11-20');
+    assert.equal(f.date, null);
+    assert.ok(f.basis.includes(`4 on 1 Nov 2026 and ${count} on 15 Nov 2026`), f.basis);
+    assert.match(f.basis, /no net increase/);
+  }
 });
 
 test('when every feature works in testing the finish is the day that was seen', () => {
@@ -112,6 +121,8 @@ test('without meetings the phases are Building, then Finishing once every featur
   assert.deepEqual(building.phases.map(p => [p.title, p.from, p.state]), [['Building', '2026-09-18', 'now']]);
   const waiting = building.moments.find(m => m.kind === 'phase');
   assert.equal(waiting.title, 'Finishing', 'Finishing is shown as still to come');
+  assert.equal(waiting.date, undefined);
+  assert.equal(waiting.when, 'Not started');
   assert.ok(building.nowI < waiting.i, 'and it sits after now');
 
   const allBuilt = small(tl, { features: example.features.slice(0, 3).map(f => ({ ...f, status: 'built', evidence: 'Merged.' })) });
@@ -230,7 +241,7 @@ test('committed transitions survive later refreshes and the chart keeps its own 
 });
 
 test('a project\'s own copy of the template from before the Timeline is reported as out of date', () => {
-  const root = mkdtempSync(join(tmpdir(), 'zoom-out-timeline-'));
+  const root = temporaryRoot('zoom-out-timeline-');
   mkdirSync(join(root, 'system-map'));
   writeFileSync(join(root, 'system-map', 'map.json'), JSON.stringify(example));
   const old = readFileSync(join(skill, 'template.html'), 'utf8').replace(/^[ \t]*\/\*<timeline>\*\/\r?\n[\s\S]*?^[ \t]*\/\*<\/timeline>\*\/\r?\n/gm, '');
@@ -242,7 +253,7 @@ test('a project\'s own copy of the template from before the Timeline is reported
 
 // ---------------------------------------------------------------- the scan, against a real git repository
 function repo() {
-  const root = mkdtempSync(join(tmpdir(), 'zoom-out-scan-'));
+  const root = temporaryRoot('zoom-out-scan-');
   const git = (args, env = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
   git(['init', '-q', '-b', 'main']);
   git(['config', 'user.name', 'Maya R']); git(['config', 'user.email', 'maya@example.test']); git(['config', 'commit.gpgsign', 'false']);
@@ -373,18 +384,35 @@ test('the scan command retrieves every subject of an overflowing week', () => {
   assert.deepEqual(r.git(cmd.split(/\s+/).slice(1)).trimEnd().split('\n'), subjects);
 });
 
-test('an incomplete history read preserves the saved map', () => {
-  const r = repo(), path = join(r.root, 'system-map', 'map.json');
-  const initial = readFileSync(path, 'utf8');
-  const failed = r.mapmjs('scan');
-  assert.notEqual(failed.status, 0);
-  assert.match(failed.stderr, /history/);
-  assert.equal(readFileSync(path, 'utf8'), initial);
+test('the first scan on an unborn branch reports no commits or weeks', () => {
+  const r = repo();
+  const scan = r.mapmjs('scan');
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(r.read().timeline, { weeks: [] });
+  assert.match(scan.stdout, /Since the last map: 0 commit/);
+  assert.match(scan.stdout, /WEEKS OF CODE THAT NEED A SUMMARY: none/);
+});
+
+test('a failed commit history read preserves the saved map', () => {
+  const r = repo();
+  r.commit('work', '2026-10-20', 'Find passengers');
+  r.mapmjs('scan');
+  const path = join(r.root, 'system-map', 'map.json'), before = readFileSync(path, 'utf8');
+  const tree = r.git(['rev-parse', 'HEAD^{tree}']).trim();
+  rmSync(join(r.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
+  const scan = r.mapmjs('scan');
+  assert.notEqual(scan.status, 0);
+  assert.match(scan.stderr, /history/);
+  assert.equal(readFileSync(path, 'utf8'), before);
+});
+
+test('a shallow history read preserves the saved map', () => {
+  const r = repo();
   r.commit('work', '2026-10-20', 'Find passengers');
   r.mapmjs('scan');
   r.patch({ timeline: { weeks: { '2026-10-19': { title: 'Passenger search' } } } });
   r.commit('system-map/digest', '2026-10-28', 'Save the worded map');
-  const shallow = mkdtempSync(join(tmpdir(), 'zoom-out-shallow-'));
+  const shallow = temporaryRoot('zoom-out-shallow-');
   r.git(['clone', '-q', '--no-local', '--depth=1', r.root, shallow]);
   const file = join(shallow, 'system-map', 'map.json'), before = readFileSync(file, 'utf8');
   const scan = spawnSync(process.execPath, [join(skill, 'map.mjs'), 'scan'], { cwd: shallow, encoding: 'utf8' });
@@ -405,4 +433,67 @@ test('removing a feature cleans references in weeks and supplied moments', () =>
   const { weeks, moments } = r.read().timeline;
   assert.deepEqual(weeks[0].features, []);
   assert.deepEqual(moments[0].features, ['vehicle-size']);
+});
+
+test('empty commits supply the root milestone but do not create or grow weekly summaries', () => {
+  const r = repo();
+  const empty = date => r.git(['commit', '--allow-empty', '-m', 'No code changed'], {
+    GIT_AUTHOR_DATE: date + 'T12:00:00Z', GIT_COMMITTER_DATE: date + 'T12:00:00Z',
+  });
+  empty('2026-10-15');
+  r.commit('code', '2026-10-19', 'Add passenger lookup');
+  empty('2026-10-22');
+  const scan = r.mapmjs('scan');
+  assert.equal(scan.status, 0, scan.stderr);
+  const tl = r.read().timeline;
+  assert.equal(tl.firstCommit, '2026-10-15');
+  assert.deepEqual(tl.weeks.map(w => [w.week, w.commits]), [['2026-10-19', 1]]);
+});
+
+test('a grown week needs supplied wording before the patch acknowledges its new commits', () => {
+  const r = repo(), monday = '2026-10-19';
+  const apply = words => r.patch({ timeline: { weeks: { [monday]: words } } });
+  r.commit('work', monday, 'Add booking');
+  r.mapmjs('scan');
+  assert.equal(apply({ title: 'Booking', summary: 'The form opens.' }).status, 0);
+  r.commit('work', '2026-10-20', 'Save booking');
+  r.mapmjs('scan');
+  for (const words of [{}, { title: ' ' }, { summary: '' }]) {
+    assert.notEqual(apply(words).status, 0);
+    assert.equal(r.read().timeline.weeks[0].wordsFor, 1);
+  }
+  assert.equal(apply({ summary: null }).status, 0);
+  assert.equal(r.read().timeline.weeks[0].wordsFor, 1);
+  assert.match(r.mapmjs('scan').stdout, /WEEKS OF CODE THAT NEED A SUMMARY: 1/);
+  assert.equal(apply({ summary: 'Passengers can save the form.' }).status, 0);
+  assert.match(r.mapmjs('scan').stdout, /WEEKS OF CODE THAT NEED A SUMMARY: none/);
+});
+
+test('git paths retain their spelling across weeks, trails, branch owners and the worklist', () => {
+  const r = repo(), map = r.read();
+  const special = process.platform === 'win32' ? ' é' : '\n é\x1e';
+  const tracked = special + 'ordered.ts', dirty = special + 'dirty.ts';
+  const untracked = special + 'untracked.ts', branchFile = special + 'branch.ts';
+  const [first, second, third] = map.features;
+  first.paths = [tracked];
+  second.paths = [dirty, untracked];
+  third.paths = [branchFile];
+  writeFileSync(join(r.root, 'system-map', 'map.json'), JSON.stringify(map));
+  r.commit(dirty, '2026-10-12', 'Begin implementation');
+  r.git(['switch', '-q', '-c', 'booking']);
+  r.commit(branchFile, '2026-10-13', 'Branch work');
+  r.git(['switch', '-q', 'main']);
+  r.commit(tracked, '2026-10-20', 'Booking changes');
+  writeFileSync(join(r.root, dirty), 'Local edit');
+  writeFileSync(join(r.root, untracked), 'Untracked edit');
+  const scan = r.mapmjs('scan');
+  assert.equal(scan.status, 0, scan.stderr);
+  const saved = r.read(), author = saved.people.find(p => p.name === 'Maya R');
+  assert.deepEqual(saved.timeline.weeks.map(w => w.features), [[second.id], [first.id]]);
+  assert.deepEqual(author.trail.map(t => t.features), [[second.id], [first.id]]);
+  assert.deepEqual(author.now.sort(), [second.id, third.id].sort());
+  assert.equal(saved.features[2].work.branch, 'booking');
+  assert.ok(scan.stdout.includes(dirty));
+  assert.ok(scan.stdout.includes(untracked));
+  assert.match(scan.stdout, /WORKLIST: 2 of 3/);
 });

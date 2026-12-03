@@ -72,14 +72,15 @@ if (cmd === 'apply') {
   const noWeek = Object.keys(T.weeks || {}).filter(k => !weeks.some(w => w.week === k));
   if (noWeek.length) die(`Patch names weeks the scan has not found: ${noWeek.join(', ')}. A week is named by its Monday, as the scan prints it.`);
   Object.entries(T.weeks || {}).forEach(([k, words]) => {
-    if (!words || typeof words !== 'object' || Array.isArray(words)) die(`Week ${k} needs an object with title or summary.`);
+    if (!words || typeof words !== 'object' || Array.isArray(words) || !Object.keys(words).length) die(`Week ${k} needs an object with title or summary.`);
     const other = Object.keys(words).filter(f => f !== 'title' && f !== 'summary');
     if (other.length) die(`Patch sets ${other.join(', ')} on week ${k}. Only title and summary can be set; the scan fills the rest.`);
     const w = weeks.find(x => x.week === k);
     if (words.title != null && !(typeof words.title === 'string' && words.title.trim())) die(`Week ${k} needs a title in plain text.`);
-    if (words.summary != null && typeof words.summary !== 'string') die(`Week ${k} needs a summary in plain text.`);
+    if (words.summary != null && !(typeof words.summary === 'string' && words.summary.trim())) die(`Week ${k} needs a summary in plain text.`);
     merge(w, words);
-    if (w.title) w.wordsFor = w.commits; else delete w.wordsFor;
+    if (!w.title) delete w.wordsFor;
+    else if (words.title || words.summary) w.wordsFor = w.commits;
   });
   save();
   console.log(`Applied: ${changed} feature(s) changed, ${(P.rechecked || []).length} marked rechecked, ${(P.add || []).length} added, ${(P.remove || []).length} removed, top-level fields set: ${Object.keys(P.top || {}).join(', ') || 'none'}${Object.keys(T).length ? `, timeline: ${Object.keys(T.weeks || {}).length} week(s) worded` : ''}.`);
@@ -87,23 +88,61 @@ if (cmd === 'apply') {
 }
 
 // ---------------------------------------------------------------- scan
-const readGit = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }).trim();
-const git = (...args) => { try { return readGit(...args); } catch { return null; } };
+const readGit = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
+const git = (...args) => { try { return readGit(...args).replace(/\r?\n$/, ''); } catch { return null; } };
 const lines = s => (s || '').split('\n').map(x => x.trim()).filter(Boolean);
+const paths = (...args) => (git(...args) || '').split('\0').filter(Boolean);
+function readCommits(range) {
+  const fields = readGit('log', range, '--root', '--no-merges', '--date=short', '-z', '--name-only', '--format=%x00%an%x00%ae%x00%ad%x00%h%x00%s').split('\0');
+  const commits = [];
+  for (let i = 0; i < fields.length - 1;) {
+    i++;
+    const [name, email, date, sha, subject] = fields.slice(i, i + 5);
+    i += 5;
+    const files = [];
+    while (fields[i]) {
+      files.push(files.length ? fields[i] : fields[i].replace(/^\n/, ''));
+      i++;
+    }
+    commits.push({ name, email, date, sha, subject, files });
+  }
+  return commits;
+}
 const escRx = s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-const globRx = p => new RegExp('^' + p.split('**').map(part => part.split('*').map(escRx).join('[^/]*')).join('.*') + '$');
+const globRx = p => new RegExp('^' + p.split('**').map(part => part.split('*').map(escRx).join('[^/]*')).join('[\\s\\S]*') + '$');
 const matches = (patterns, file) => (patterns || []).some(p => p.includes('*') ? globRx(p).test(file) : file === p || file.startsWith(p.endsWith('/') ? p : p + '/'));
 const owners = file => feats.filter(f => matches(f.paths, file));
 const noise = file => /^system-map\//.test(file) || /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|[^/]*\.lock)$/.test(file) || /(^|\/)\./.test(file);
 
 const inGit = git('rev-parse', '--is-inside-work-tree') === 'true';
+const headRef = inGit && !git('rev-parse', '--verify', 'HEAD') && git('symbolic-ref', '--quiet', 'HEAD');
+let unborn = false;
+if (headRef) {
+  try { readGit('show-ref', '--verify', '--quiet', headRef); }
+  catch (err) {
+    if (err.status !== 1) die(`Could not read the current branch: ${err.stderr?.trim() || err.message}`);
+    unborn = true;
+  }
+}
+let history = [], firstCommit;
+if (inGit) {
+  try {
+    if (readGit('rev-parse', '--is-shallow-repository').trim() !== 'false') die('The checkout is shallow. Fetch the complete history before scanning.');
+    if (!unborn) {
+      firstCommit = lines(readGit('log', 'HEAD', '--max-parents=0', '--date=short', '--format=%ad')).sort()[0];
+      history = readCommits('HEAD');
+    }
+  } catch (err) {
+    die(`Could not read the complete commit history: ${err.stderr?.trim() || err.message}`);
+  }
+}
 const oldDate = M.updated;
-const sinceSha = inGit ? git('log', '-1', '--format=%H', '--', 'system-map/map.json') : null;
+const sinceSha = inGit && !unborn ? git('log', '-1', '--format=%H', '--', 'system-map/map.json') : null;
 const all = flags.includes('--all') || !sinceSha;
 
 // files that changed since the last committed map, plus what is not committed yet
-const committed = sinceSha ? lines(git('diff', '--name-only', sinceSha, 'HEAD')) : [];
-const uncommitted = inGit ? [...new Set([...lines(git('diff', '--name-only', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard'))])] : [];
+const committed = sinceSha ? paths('diff', '--name-only', '-z', sinceSha, 'HEAD') : [];
+const uncommitted = inGit ? [...new Set([...(unborn ? paths('ls-files', '-z', '--cached') : paths('diff', '--name-only', '-z', 'HEAD')), ...paths('ls-files', '-z', '--others', '--exclude-standard')])] : [];
 const changedFiles = [...new Set([...committed, ...uncommitted])].filter(f => !/^system-map\//.test(f));
 
 // people: who committed what, by day
@@ -118,19 +157,17 @@ const person = (name, email) => {
 };
 const bot = (name, email) => /\[bot\]|dependabot|renovate|github-actions/i.test(`${name} ${email}`);
 let trailAdded = 0, commitCount = 0;
-if (inGit) {
+if (inGit && !unborn) {
   const fullHistory = !sinceSha || !people.some(p => (p.trail || []).length);
-  const log = git('log', fullHistory ? 'HEAD' : `${sinceSha}..HEAD`, '--no-merges', '--date=short', '--name-only', '--format=%x1e%an%x1f%ae%x1f%ad%x1f%s') || '';
-  commitCount = sinceSha ? +(git('rev-list', '--count', '--no-merges', `${sinceSha}..HEAD`) || 0) : +(git('rev-list', '--count', '--no-merges', 'HEAD') || 0);
+  const commits = fullHistory ? history : readCommits(`${sinceSha}..HEAD`);
+  commitCount = sinceSha ? +(git('rev-list', '--count', '--no-merges', `${sinceSha}..HEAD`) || 0) : history.length;
   const days = new Map();
-  log.split('\x1e').filter(Boolean).forEach(block => {
-    const [head, ...files] = block.split('\n');
-    const [name, email, date, subject] = head.split('\x1f');
+  commits.forEach(({ name, email, date, subject, files }) => {
     if (!name || bot(name, email)) return;
     const p = person(name, email), key = `${p.name}\x1f${date}`;
     const d = days.get(key) || { p, date, subjects: [], feats: new Set() };
     d.subjects.push(subject || '');
-    files.map(f => f.trim()).filter(Boolean).forEach(f => owners(f).forEach(o => d.feats.add(o.id)));
+    files.forEach(f => owners(f).forEach(o => d.feats.add(o.id)));
     days.set(key, d);
   });
   const tidy = s => { let t = s.replace(/^\w+(\([^)]*\))?!?:\s*/, '').trim(); t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?]$/.test(t) ? t : t + '.'; };
@@ -159,7 +196,7 @@ if (inGit) {
     if (open.size >= 40) { unread.add(branch); return; }
     if (git('merge-base', '--is-ancestor', ref, defaultRef) !== null) return; // already merged
     const touched = new Set();
-    lines(git('diff', '--name-only', `${defaultRef}...${ref}`)).forEach(f => owners(f).forEach(o => touched.add(o.id)));
+    paths('diff', '--name-only', '-z', `${defaultRef}...${ref}`).forEach(f => owners(f).forEach(o => touched.add(o.id)));
     open.set(branch, { name, email, touched });
   });
   openCount = open.size;
@@ -185,28 +222,16 @@ if (inGit) {
 const needWords = [];
 if (inGit) {
   const tl = M.timeline || (M.timeline = {}), old = Object.fromEntries((tl.weeks || []).map(w => [w.week, w]));
-  let wlog;
-  try {
-    if (readGit('rev-parse', '--is-shallow-repository') !== 'false') die('The checkout is shallow. Fetch the complete history before scanning.');
-    const roots = readGit('log', 'HEAD', '--max-parents=0', '--date=short', '--format=%ad');
-    tl.firstCommit = lines(roots).sort()[0];
-    wlog = readGit('log', 'HEAD', '--no-merges', '--date=short', '--name-only', '--format=%x1e%an%x1f%ae%x1f%ad%x1f%h%x1f%s');
-  } catch (err) {
-    die(`Could not read the complete commit history: ${err.stderr?.trim() || err.message}`);
-  }
+  if (firstCommit) tl.firstCommit = firstCommit;
+  else delete tl.firstCommit;
   const byWeek = new Map();
-  wlog.split('\x1e').filter(Boolean).forEach(block => {
-    const [head, ...files] = block.split('\n');
-    const [name, email, when, sha, subject] = head.split('\x1f');
-    if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(when || '') || bot(name, email)) return;
-    // a commit that only saves the map is a refresh, not code
-    const touched = files.map(f => f.trim()).filter(Boolean);
-    if (touched.length && touched.every(f => /^system-map\//.test(f))) return;
+  history.forEach(({ name, email, date: when, sha, subject, files }) => {
+    if (bot(name, email) || !files.some(f => !f.startsWith('system-map/'))) return;
     const date = when > today ? today : when, key = monday(date);
     const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [], shas: [] };
     if (date > w.date) w.date = date;
     w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || ''); w.shas.push(sha);
-    touched.forEach(f => owners(f).forEach(o => w.features.add(o.id)));
+    files.forEach(f => owners(f).forEach(o => w.features.add(o.id)));
     byWeek.set(key, w);
   });
   tl.weeks = [...byWeek.values()].sort((a, b) => (a.week < b.week ? -1 : 1)).map(w => {

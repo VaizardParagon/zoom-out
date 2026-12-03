@@ -3,7 +3,7 @@
 module.exports = {
   content: ["./components/**/*.tsx", "./timeline-stepper.tsx"],
   important: ".tw",
-  corePlugins: { preflight: false },
+  corePlugins: { preflight: false, animation: false },
   theme: {
     extend: {
       colors: {

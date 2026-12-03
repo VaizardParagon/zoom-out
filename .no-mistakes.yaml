@@ -1,2 +1,2 @@
 commands:
-  test: "node --test test/*.test.mjs"
+  test: npm ci --prefix test --no-audit --no-fund && node --test "test/*.test.mjs"

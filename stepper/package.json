@@ -3,7 +3,7 @@
   "private": true,
   "description": "Builds the Timeline's stepper into skill/zoom-out/timeline-stepper.js and .css. Run `npm run build` here after changing it.",
   "scripts": {
-    "build": "esbuild timeline-stepper.tsx --bundle --format=iife --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=../skill/zoom-out/timeline-stepper.js --log-level=warning && tailwindcss -c tailwind.config.js -i input.css -o ../skill/zoom-out/timeline-stepper.css --minify"
+    "build": "esbuild timeline-stepper.tsx --bundle --format=iife --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=../skill/zoom-out/timeline-stepper.js --log-level=warning && tailwindcss -c tailwind.config.js -i input.css -o ../skill/zoom-out/timeline-stepper.css --minify && node bundle-notices.mjs"
   },
   "dependencies": {
     "@radix-ui/react-icons": "^1.3.2",

@@ -27,17 +27,17 @@ const LABEL = { meeting: 'Meeting', week: 'Week of code', milestone: 'Milestone'
 export function pacedFinish(history, now, current) {
   const dates = new Map(history.filter(h => h.date <= now).map(h => [h.date, h]));
   const pts = [...dates.values()].sort((a, b) => a.date.localeCompare(b.date));
-  if (pts.length < 2) return { date: null, basis: 'Not enough history to work out a finish date. It needs two refreshes of the map.' };
+  if (pts.length < 2) return { date: null, basis: 'Not enough history to work out a finish date because the map needs two refresh dates.' };
   const last = pts[pts.length - 1], snapshot = current || last, left = snapshot.total - done(snapshot);
-  if (left <= 0) return { date: snapshot.date, basis: `All ${plural(snapshot.total, 'feature')} work in testing.` };
+  if (left <= 0) return { date: snapshot.date, basis: `${snapshot.total === 1 ? 'The only feature works' : 'All ' + plural(snapshot.total, 'feature') + ' work'} in testing.` };
   // The pace of the last four weeks, or of the last two refreshes when the four weeks hold only one.
   const recent = pts.filter(h => Date.parse(last.date) - Date.parse(h.date) <= 28 * DAY);
   const first = recent.length > 1 ? recent[0] : pts[pts.length - 2];
   const days = daysBetween(first.date, last.date), gained = done(last) - done(first);
-  if (gained <= 0) return { date: null, basis: `No feature has reached testing since ${long(first.date)}, so no finish date can be worked out.` };
-  const perWeek = gained / days * 7, date = addDays(now, Math.ceil(left / (gained / days)));
-  const rate = perWeek >= 10 ? String(Math.round(perWeek)) : String(Math.round(perWeek * 10) / 10);
-  return { date, basis: `${done(snapshot)} of ${plural(snapshot.total, 'feature')} work in testing. Since ${short(first.date)} about ${rate} a week ${rate === '1' ? 'has' : 'have'} reached testing, so the other ${left} ${left === 1 ? 'needs' : 'need'} until about ${long(date)}.` };
+  const counts = `The number of features working in testing was ${done(first)} on ${long(first.date)} and ${done(last)} on ${long(last.date)}`;
+  if (gained <= 0) return { date: null, basis: `${counts}, so there was no net increase to use for a finish date.` };
+  const remainingDays = Math.ceil(left * days / gained);
+  return { date: addDays(now, remainingDays), basis: `${counts}, so at that pace the remaining ${plural(left, 'feature')} would take about ${plural(remainingDays, 'day')}.` };
 }
 
 // Everything the Timeline view draws. Returns null for a map with no `timeline`.
@@ -73,7 +73,7 @@ export function buildTimeline(M, committed = []) {
   if (built) phases.push({ title: 'Finishing', from: built.date });
   else {
     const open = feats.filter(f => f.status === 'none' || f.status === 'progress').length;
-    marker = { kind: 'phase', date: end || now, title: 'Finishing', note: `Starts when every feature is at least built. ${open} ${open === 1 ? 'is' : 'are'} not built yet.` };
+    marker = { kind: 'phase', when: 'Not started', title: 'Finishing', note: `Starts when every feature is at least built. ${open} ${open === 1 ? 'is' : 'are'} not built yet.` };
   }
   phases.forEach((p, i) => { p.to = phases[i + 1] ? phases[i + 1].from : end || now; p.state = p.to <= now && phases[i + 1] ? 'past' : p.from <= now ? 'now' : 'future'; });
   const phaseOf = d => { let k = 0; phases.forEach((p, i) => { if (p.from <= d) k = i; }); return k; };
@@ -81,17 +81,22 @@ export function buildTimeline(M, committed = []) {
   const nowM = { kind: 'now', date: now, title: 'Now' };
   const moments = [...mo, nowM, ...(marker ? [marker] : []), ...(end ? [{ kind: 'finish', date: end, title: 'Finish', basis: finish.basis }] : [])];
   const rank = { milestone: 0, meeting: 1, week: 2, now: 3, expected: 4, phase: 5, finish: 6 };
-  moments.sort((a, b) => a.date.localeCompare(b.date) || rank[a.kind] - rank[b.kind]);
-  moments.forEach((m, i) => { m.i = i; m.ph = m.kind === 'finish' || m.kind === 'phase' ? phases.length - 1 : phaseOf(m.date); m.when = m.kind === 'week' ? `Week of ${long(m.week)}` : long(m.date); });
+  const sortDate = m => m.date ?? end ?? now;
+  moments.sort((a, b) => sortDate(a).localeCompare(sortDate(b)) || rank[a.kind] - rank[b.kind]);
+  moments.forEach((m, i) => {
+    m.i = i;
+    m.ph = m.kind === 'phase' ? phases.length - 1 : phaseOf(m.date);
+    if (m.date) m.when = m.kind === 'week' ? `Week of ${long(m.week)}` : long(m.date);
+  });
   const nowI = moments.indexOf(nowM), nowPh = phaseOf(now);
 
   // The steps of the stepper: a phase that holds several moments is one step that opens, and a moment alone is its own step.
-  const item = m => ({ i: m.i, kind: m.kind, date: short(m.date), title: m.title, note: m.kind === 'expected' ? 'assumption' : '' });
+  const item = m => ({ i: m.i, kind: m.kind, date: m.date && short(m.date), title: m.title, note: m.kind === 'expected' ? 'assumption' : '' });
   const nodes = []; let cur = null;
   moments.forEach(m => {
     if (m.kind === 'now') { cur = null; nodes.push({ key: 'now', title: 'Now', desc: long(now), state: 'now', single: item(m), items: [] }); return; }
     if (m.kind === 'finish') { cur = null; nodes.push({ key: 'finish', title: 'Finish', desc: `${long(m.date)} · assumption`, state: 'future', single: item(m), items: [] }); return; }
-    if (m.kind === 'phase') { cur = null; nodes.push({ key: 'phase', title: m.title, desc: 'Not started', state: 'future', single: item(m), items: [] }); return; }
+    if (m.kind === 'phase') { cur = null; nodes.push({ key: 'phase', title: m.title, desc: m.when, state: 'future', single: item(m), items: [] }); return; }
     const later = m.i > nowI;
     if (!cur || cur.ph !== m.ph) { cur = { key: 'p' + m.i, state: later ? 'future' : 'past', ph: m.ph, mo: [] }; nodes.push(cur); }
     cur.mo.push(m);

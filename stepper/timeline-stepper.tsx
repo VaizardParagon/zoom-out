@@ -18,7 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type Kind = "meeting" | "week" | "milestone" | "expected" | "now" | "finish" | "phase";
-type Moment = { i: number; kind: Kind; date: string; title: string; note?: string };
+type Moment = { i: number; kind: Kind; date?: string; title: string; note?: string };
 // A node is a single moment (single is set) or a phase that holds several (items).
 type Node = { key: string; title: string; desc: string; state: "past" | "now" | "future"; single?: Moment; items: Moment[] };
 // open holds the key of every phase that is open. Any number can be open at once.

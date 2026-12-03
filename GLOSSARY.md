@@ -22,6 +22,10 @@ _Avoid_: Decision, decided, outcome
 The moment that says in plain words what changed in the code during one week.
 _Avoid_: Code moment, commit, changelog
 
+**Milestone**:
+A moment that marks a first, such as the first commit or the first feature seen working live.
+_Avoid_: Checkpoint, release, marker
+
 **Phase**:
 A named stretch of the project that starts on a dated piece of evidence. Phases do not overlap, and exactly one holds now.
 _Avoid_: Stage, step, sprint

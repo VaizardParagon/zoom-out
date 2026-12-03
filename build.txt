@@ -1,0 +1,11 @@
+12 features: 2 none, 1 progress, 2 built, 5 tested, 2 live. 4 blocked.
+Since the map of 2026-11-16:
+Moved up (3): Vouchers (progress to tested); Scan tickets at the ramp (built to tested); Scan with no signal (none to progress)
+9 feature(s) not rechecked on 2026-12-03.
+In progress with no branch recorded (1): Scan with no signal
+Progress over time: 4 refresh(es) charted.
+1 item(s) waiting for the human's OK.
+Access tables: 1 (What each staff role can do: 3 columns, 5 rows, 9 ticks).
+Timeline: 12 moments, 6 week(s) of code. Finish 2027-01-07, an assumption.
+Template: default.
+Page: project/system-map/index.html

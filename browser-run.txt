@@ -1,0 +1,25 @@
+desktop: page {"dock":["Overview","Timeline","Scope","System","Flows","Board","Access","Needs you"],"pageWidth":1280,"screenWidth":1280,"dockWidth":462,"facts":["Started 18 Sep 2026","Day 77 of 112","Finish 7 Jan 2027, assumed","From git only"]}
+desktop: opens on {"at":"10 of 12 · Building","title":"Where the project stands","open":0,"phases":1}
+desktop: after the left arrow key {"at":"9 of 12 · Building","title":"Scanning with no signal, and vouchers refuse a used code","open":1,"phases":1}
+desktop: after the right arrow key {"at":"10 of 12 · Building","title":"Where the project stands","open":1,"phases":1}
+desktop: after Earlier twice {"at":"8 of 12 · Building","title":"First feature proven live","open":1,"phases":1}
+desktop: after Collapse all {"at":"8 of 12 · Building","title":"First feature proven live","open":0,"phases":1}
+desktop: after Expand all {"at":"8 of 12 · Building","title":"First feature proven live","open":1,"phases":1}
+desktop: the last bar of the rail {"at":"12 of 12 · Building","title":"Finish","open":1,"phases":1}
+desktop: the Finishing step {"at":"11 of 12","title":"Finishing","open":1,"phases":1}
+desktop: second milestone {"at":"5 of 12 · Building","title":"First feature works in testing","open":1,"phases":1}
+desktop: one refresh only ["Started 18 Sep 2026","Day 56","No finish date yet","From git only"]
+desktop: map without a timeline, dock ["Overview","Scope","System","Flows","Board","Team","Access","Needs you"]
+phone: page {"dock":["Overview","Timeline","Scope","System","Flows","Board","Access","Needs you"],"pageWidth":390,"screenWidth":390,"dockWidth":315,"facts":["Started 18 Sep 2026","Day 77 of 112","Finish 7 Jan 2027, assumed","From git only"]}
+phone: opens on {"at":"10 of 12 · Building","title":"Where the project stands","open":0,"phases":1}
+phone: after the left arrow key {"at":"9 of 12 · Building","title":"Scanning with no signal, and vouchers refuse a used code","open":1,"phases":1}
+phone: after the right arrow key {"at":"10 of 12 · Building","title":"Where the project stands","open":1,"phases":1}
+phone: after Earlier twice {"at":"8 of 12 · Building","title":"First feature proven live","open":1,"phases":1}
+phone: after Collapse all {"at":"8 of 12 · Building","title":"First feature proven live","open":0,"phases":1}
+phone: after Expand all {"at":"8 of 12 · Building","title":"First feature proven live","open":1,"phases":1}
+phone: the last bar of the rail {"at":"12 of 12 · Building","title":"Finish","open":1,"phases":1}
+phone: the Finishing step {"at":"11 of 12","title":"Finishing","open":1,"phases":1}
+phone: second milestone {"at":"5 of 12 · Building","title":"First feature works in testing","open":1,"phases":1}
+phone: one refresh only ["Started 18 Sep 2026","Day 56","No finish date yet","From git only"]
+phone: map without a timeline, dock ["Overview","Scope","System","Flows","Board","Team","Access","Needs you"]
+no console errors or warnings on any page

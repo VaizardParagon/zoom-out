@@ -1,0 +1,13 @@
+zoom-out scan · Tidewater Ferries booking · last map 2026-12-03 · today 2026-12-03
+Since the last map: 2 commit(s), 3 file(s) changed, 0 open branch(es).
+Filled from git: 2 work-trail day(s), "now" for 0 person(s), branch set on 0 feature(s), runBy Maya R.
+
+WORKLIST: 2 of 12 feature(s) to recheck. All others keep their status.
+  vouchers [tested] Vouchers · changed: src/payments/voucher.ts
+  offline-scan [progress] Scan with no signal · changed: apps/ramp/offline.ts
+
+PLAN DOCUMENTS CHANGED: none
+CHANGED FILES IN NO FEATURE: patch.json
+IN PROGRESS OR BLOCKED, for the tracker check: card-payment, refunds, kiosk-print, offline-scan, delay-text
+
+WEEKS OF CODE THAT NEED A SUMMARY: none

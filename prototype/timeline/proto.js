@@ -21,7 +21,7 @@
   const NAMES = { H: 'Stepper beside one moment', B: 'Logbook', D: 'One moment at a time', L: 'H with the plain list', G: 'A logbook you step through',
     E: 'Calendar over logbook', F: 'Calendar, list, stage', C: 'Lanes on a calendar' };
   const qs = new URLSearchParams(location.search), qv = (qs.get('variant') || 'H').toUpperCase();
-  const S = { groupBy: qs.get('groups') === 'week' ? 'week' : 'phase', open: null, auto: true, v: KEYS.concat(OLD).includes(qv) ? qv : 'H', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
+  const S = { groupBy: qs.get('groups') === 'week' ? 'week' : 'phase', open: [], auto: true, v: KEYS.concat(OLD).includes(qv) ? qv : 'H', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
   const T = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
   const short = iso => day(iso).replace(/ \d{4}$/, '');
   const days = (a, b) => Math.round((T(b) - T(a)) / 864e5);
@@ -140,7 +140,8 @@
   }
 
   /* H. The pick of round 2, with its left side redrawn: the 21st.dev stepper in its own field. A step is one moment or a
-     group of moments. A group opens in place and one group is open at a time, so the field stays short. */
+     group of moments. A group opens in place, any number can be open at once, and two buttons at the top of the field
+     open or close them all. */
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function groups() {
     const nodes = []; let cur = null;
@@ -225,9 +226,11 @@
     const slot = host.querySelector('#tlh-slot');
     if (slot && window.TimelineStepper) {
       const nodes = groups(), holder = nodes.find(n => !n.single && n.items.some(m => m.i === S.mo));
-      if (S.auto) S.open = holder ? holder.key : null;
+      if (S.auto && holder && !S.open.includes(holder.key)) S.open.push(holder.key);
       slot.replaceWith(stepBox);
-      window.TimelineStepper.render(stepBox, { nodes, selected: S.mo, open: S.open, onSelect: i => { S.mo = i; paint(true); }, onToggle: k => { S.open = S.open === k ? null : k; paint(true); } });
+      window.TimelineStepper.render(stepBox, { nodes, selected: S.mo, open: S.open, onSelect: i => { S.mo = i; paint(true); },
+        onToggle: k => { S.open = S.open.includes(k) ? S.open.filter(x => x !== k) : S.open.concat(k); paint(true); },
+        onAll: on => { S.open = on ? nodes.filter(n => !n.single).map(n => n.key) : []; paint(true); if (!on) stepBox.scrollTop = 0; } });
       stepBox.scrollTop = stop;
       const on = stepBox.querySelector('[data-picked]');
       if (on && S.auto) { const a = on.getBoundingClientRect(), b = stepBox.getBoundingClientRect(); if (a.top < b.top + 8 || a.bottom > b.bottom - 8) stepBox.scrollTop += a.top - b.top - b.height / 3; }
@@ -244,14 +247,14 @@
     S.reveal = false;
     follow();
     bar.innerHTML = `<div class="pb-row"><button type="button" data-pv="-1" aria-label="Previous variant">←</button><span class="pb-l"><b>${S.v}</b> · ${NAMES[S.v]}</span><button type="button" data-pv="1" aria-label="Next variant">→</button><button type="button" data-pm aria-pressed="${S.meet}">Preview: meeting notes ${S.meet ? 'on' : 'off'}</button>${S.v === 'H' ? `<button type="button" data-pgr>Groups: ${S.groupBy === 'week' ? 'weeks' : 'phases'}</button>` : ''}</div>
-      <div class="pb-s">prototype bar, not part of the page · variant=${S.v} · meetings=${S.meet ? 'on' : 'off'}${S.v === 'H' ? ` · groups=${S.groupBy} · open=${S.open || 'none'}` : ''} · ${cnt('meeting')} meetings, ${cnt('code')} weeks of code, ${cnt('milestone')} milestones, ${cnt('forecast')} expected · now ${NOWD} in "${X.phases[X.nowPh] ? X.phases[X.nowPh].title : ''}" · finish ${X.end}</div>`;
+      <div class="pb-s">prototype bar, not part of the page · variant=${S.v} · meetings=${S.meet ? 'on' : 'off'}${S.v === 'H' ? ` · groups=${S.groupBy} · ${S.open.length} open` : ''} · ${cnt('meeting')} meetings, ${cnt('code')} weeks of code, ${cnt('milestone')} milestones, ${cnt('forecast')} expected · now ${NOWD} in "${X.phases[X.nowPh] ? X.phases[X.nowPh].title : ''}" · finish ${X.end}</div>`;
   }
   function sync() { try { const u = new URL(location.href); u.searchParams.set('variant', S.v); if (S.meet) u.searchParams.delete('meetings'); else u.searchParams.set('meetings', 'off'); if (S.groupBy === 'week') u.searchParams.set('groups', 'week'); else u.searchParams.delete('groups'); history.replaceState(null, '', u); } catch (e) { /* the switch still works */ } }
   function setV(d) { S.v = KEYS[(KEYS.indexOf(S.v) + d + KEYS.length) % KEYS.length]; S.mo = null; S.fresh = S.auto = true; sync(); scrollTo(0, 0); paint(); }
   bar.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pv) return setV(+b.dataset.pv);
-    if (b.dataset.pgr != null) { S.groupBy = S.groupBy === 'week' ? 'phase' : 'week'; S.auto = true; sync(); return paint(true); }
-    S.meet = !S.meet; S.mo = null; S.fresh = S.auto = true; S.filter = 'all'; sync(); scrollTo(0, 0); paint(); });
+    if (b.dataset.pgr != null) { S.groupBy = S.groupBy === 'week' ? 'phase' : 'week'; S.open = []; S.auto = true; sync(); return paint(true); }
+    S.meet = !S.meet; S.mo = null; S.open = []; S.fresh = S.auto = true; S.filter = 'all'; sync(); scrollTo(0, 0); paint(); });
   addEventListener('keydown', e => {
     if (app.dataset.view !== 'timeline' || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;

@@ -1,7 +1,7 @@
 // PROTOTYPE, throwaway. The left side of Timeline variant H: the 21st.dev stepper (components/ui/stepper.tsx, copied
 // unchanged) drawn as a vertical timeline. A step is one moment, or a group of moments that opens in place.
 // The page is plain HTML, so this file is bundled to one script that puts window.TimelineStepper on the page.
-import { ChevronDown, Clock, Code, Flag, MapPin, Users } from "lucide-react";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Clock, Code, Flag, MapPin, Users } from "lucide-react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -20,7 +20,8 @@ type Kind = "meeting" | "code" | "milestone" | "forecast" | "now" | "finish";
 type Moment = { i: number; kind: Kind; date: string; title: string; note?: string };
 // A node is a single moment (single is set) or a group of them (items).
 type Node = { key: string; title: string; desc: string; state: "past" | "now" | "future"; single?: Moment; items: Moment[] };
-type Props = { nodes: Node[]; selected: number; open: string | null; onSelect: (i: number) => void; onToggle: (key: string) => void };
+// open holds the keys of every group that is open. Any number can be open at once.
+type Props = { nodes: Node[]; selected: number; open: string[]; onSelect: (i: number) => void; onToggle: (key: string) => void; onAll: (open: boolean) => void };
 
 const ICON = { meeting: Users, code: Code, milestone: Flag, forecast: Clock, now: MapPin, finish: Flag };
 // The line between two steps, as the component's own vertical demo places it.
@@ -30,16 +31,37 @@ const SMALL_LINE =
   "absolute inset-y-0 left-2.5 top-[calc(1.25rem+0.125rem)] -order-1 m-0 -translate-x-1/2 group-data-[orientation=vertical]/stepper:h-[calc(100%-1.25rem-0.25rem)]";
 const PICKED = "ring-2 ring-[#3b82f6] ring-offset-2 ring-offset-[#050505]";
 const FOCUS = "rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]";
+const ALL =
+  "inline-flex h-7 items-center gap-1.5 rounded-md border border-solid border-[#272727] px-2.5 text-xs font-medium text-primary outline-none transition-colors hover:bg-[#161616] focus-visible:ring-2 focus-visible:ring-[#3b82f6] disabled:pointer-events-none disabled:opacity-40";
 
-function TimelineStepper({ nodes, selected, open, onSelect, onToggle }: Props) {
+function TimelineStepper({ nodes, selected, open, onSelect, onToggle, onAll }: Props) {
   // Steps before now are "completed" and drawn filled. Steps after now are "inactive" and drawn muted.
   const nowAt = nodes.findIndex((n) => n.state === "now");
+  const groups = nodes.filter((n) => !n.single);
+  const shown = groups.filter((n) => open.includes(n.key)).length;
   return (
+    <>
+      {/* Stays at the top of the field while the steps scroll under it. */}
+      <div className="sticky top-0 z-10 mb-5 flex items-center justify-between gap-2 border-0 border-b border-solid border-[#272727] bg-[#050505] py-3">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+          {nodes.reduce((a, n) => a + (n.single ? 1 : n.items.length), 0)} moments
+        </span>
+        <span className="flex gap-1.5">
+          <button type="button" className={ALL} disabled={shown === groups.length} onClick={() => onAll(true)}>
+            <ChevronsUpDown size={13} aria-hidden="true" />
+            Expand all
+          </button>
+          <button type="button" className={ALL} disabled={shown === 0} onClick={() => onAll(false)}>
+            <ChevronsDownUp size={13} aria-hidden="true" />
+            Collapse all
+          </button>
+        </span>
+      </div>
     <Stepper value={nowAt < 0 ? nodes.length + 1 : nowAt + 1} orientation="vertical" className="w-full">
       {nodes.map((n, idx) => {
         const one = n.single;
         const last = idx === nodes.length - 1;
-        const isOpen = !one && open === n.key;
+        const isOpen = !one && open.includes(n.key);
         const Icon = one ? ICON[one.kind] : null;
         const holds = one ? one.i === selected : n.items.some((m) => m.i === selected);
         return (
@@ -102,6 +124,7 @@ function TimelineStepper({ nodes, selected, open, onSelect, onToggle }: Props) {
         );
       })}
     </Stepper>
+    </>
   );
 }
 

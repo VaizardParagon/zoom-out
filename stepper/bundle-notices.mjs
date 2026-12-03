@@ -13,6 +13,7 @@ appendNotices('timeline-stepper.js', [
   'node_modules/clsx/license',
   'node_modules/lucide-react/LICENSE',
   'licenses/feather-LICENSE',
+  'licenses/origin-ui-LICENSE',
   'node_modules/react/LICENSE',
   'node_modules/react-dom/LICENSE',
   'node_modules/scheduler/LICENSE',

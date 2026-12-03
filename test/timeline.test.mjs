@@ -97,6 +97,20 @@ test('later refreshes keep the first finish date of the uninterrupted complete r
   assert.equal(buildTimeline(map, observations.slice(0, 2)).finish.date, '2026-11-20');
 });
 
+test('merged refreshes date firsts, Finishing and completion by refresh date', () => {
+  const map = small({ firstCommit: '2026-11-01' });
+  map.features.forEach(f => { f.status = 'live'; });
+  const timeline = buildTimeline(map, [
+    tally('2026-11-01', 3, { none: 3 }),
+    tally('2026-11-10', 3, { live: 3 }),
+    tally('2026-11-02', 3, { live: 3 }),
+  ]);
+  assert.deepEqual(timeline.moments.filter(m => m.kind === 'milestone').map(m => m.date),
+    ['2026-11-01', '2026-11-02', '2026-11-02']);
+  assert.equal(timeline.phases[timeline.nowPh].from, '2026-11-02');
+  assert.equal(timeline.finish.date, '2026-11-02');
+});
+
 test('a map with no timeline has no Timeline', () => {
   assert.equal(buildTimeline(small(undefined), []), null);
 });

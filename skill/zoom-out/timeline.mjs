@@ -55,7 +55,8 @@ export function buildTimeline(M, committed = []) {
   if (!tl || typeof tl !== 'object' || Array.isArray(tl)) return null;
   const now = M.updated, feats = M.features || [];
   const current = tallyOf(M);
-  const history = [...committed.filter(h => h.date <= now), current];
+  const observations = committed.filter(h => h.date <= now).sort((a, b) => a.date.localeCompare(b.date));
+  const history = [...observations, current];
 
   // Moments that happened: one weekly summary per week of code, milestones, and what the map's `moments` hold.
   const mo = [];
@@ -73,7 +74,7 @@ export function buildTimeline(M, committed = []) {
     mo.push({ ...m });
   }
 
-  const finish = pacedFinish(committed, now, current);
+  const finish = pacedFinish(observations, now, current);
   const end = finish.date;
   const start = tl.firstCommit || [now, ...mo.map(m => m.date)].sort()[0];
   const phases = [{ title: 'Building', from: start }];

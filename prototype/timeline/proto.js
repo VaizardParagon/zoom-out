@@ -1,6 +1,7 @@
 /* ===== PROTOTYPE: Timeline view. Throwaway code, added to a copy of the template by prototype/timeline/make.mjs. =====
-   Five variants of one Timeline view. ?variant=E|F|B|C|D picks one, ?meetings=off shows a project with no meeting notes.
-   E and F are the round 2 hybrids of B, C and D. A, the phase stepper, was dropped after round 1.
+   ?variant=G|H|B|D picks a variant, ?meetings=off shows a project with no meeting notes.
+   G and H are the hybrids of B and D that round 2 asked for. A, the phase stepper, was dropped after round 1.
+   E, F and C, the variants with a calendar, are out of the switcher but still open with ?variant=E, F or C.
    Reads M.timeline (phases, events, weeks, end) plus what the map already holds: people's work trails, history, features. */
 (function timelinePrototype() {
   const TLD = M.timeline; if (!TLD) return;
@@ -15,10 +16,11 @@
   pg.insertBefore(sec, pg.querySelector('footer'));
   const host = sec.querySelector('#tl');
 
-  const KEYS = ['E', 'F', 'B', 'C', 'D'];
-  const NAMES = { E: 'Hybrid: calendar over logbook', F: 'Hybrid: calendar, list, stage', B: 'Logbook', C: 'Lanes on a calendar', D: 'One moment at a time' };
-  const qs = new URLSearchParams(location.search), qv = (qs.get('variant') || 'E').toUpperCase();
-  const S = { v: KEYS.includes(qv) ? qv : 'E', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
+  const KEYS = ['G', 'H', 'B', 'D'], OLD = ['E', 'F', 'C'];
+  const NAMES = { G: 'B + D: a logbook you step through', H: 'B + D: logbook beside one moment', B: 'Logbook', D: 'One moment at a time',
+    E: 'Calendar over logbook', F: 'Calendar, list, stage', C: 'Lanes on a calendar' };
+  const qs = new URLSearchParams(location.search), qv = (qs.get('variant') || 'G').toUpperCase();
+  const S = { v: KEYS.concat(OLD).includes(qv) ? qv : 'G', meet: qs.get('meetings') !== 'off', mo: null, filter: 'all', reveal: false, fresh: true };
   const T = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
   const short = iso => day(iso).replace(/ \d{4}$/, '');
   const days = (a, b) => Math.round((T(b) - T(a)) / 864e5);
@@ -105,11 +107,16 @@
         : `${S.meet ? lane('', of('meeting')) : ''}${lane('', of('code', 'milestone', 'now', 'forecast', 'finish'))}`}</div></div>`;
   }
   const legend = () => `<span class="tl-legend">${S.meet ? '<span><i class="tlc-dot k-meeting has"></i>meeting</span>' : ''}<span><i class="tlc-dot k-code"></i>week of code</span><span><i class="tlc-dot k-milestone"></i>milestone</span><span><i class="tlc-dot k-forecast"></i>expected</span></span>`;
+  /* the rail: every moment as one bar, in order. Tall and white is a meeting, short is a week of code, blue is now, outlined is expected. */
+  const rail = () => { let last = -1; return `<div class="tld-rail">${X.mo.map(m => { const gap = last !== -1 && m.ph !== last && m.kind !== 'finish' ? ' gap' : ''; last = m.ph;
+    return `<button type="button" class="k-${m.kind}${m.i > X.nowI ? ' fut' : ''}${gap}" data-mo="${m.i}" aria-pressed="${m.i === S.mo}" title="${tip(m)}" aria-label="${tip(m)}"></button>`; }).join('')}</div>`; };
+  const railLegend = () => `<span class="tl-legend rl">${S.meet ? '<span><i class="k-meeting"></i>meeting</span>' : ''}<span><i class="k-code"></i>week of code</span><span><i class="k-milestone"></i>milestone</span><span><i class="fut"></i>expected</span></span>`;
   const phaseHead = (e, last) => { const p = X.phases[e.ph]; return p && e.ph !== last && e.kind !== 'finish' ? `<li class="ph ${p.state}${e.i > X.nowI ? ' fut' : ''}"><span>${esc(p.title)}</span></li>` : ''; };
 
-  /* E. Hybrid, logbook first: the calendar stays at the top of the screen while the logbook scrolls under it.
-     Every moment is one line. The open one shows its detail in place. Earlier and Later walk both at once. */
-  function E() {
+  /* G and E. Logbook first: a strip stays at the top of the screen while the logbook scrolls under it. Every moment is
+     one line. The open one shows its detail in place. Earlier and Later walk both at once.
+     G puts D's rail in the strip. E, from the round before, puts the calendar there. */
+  function E(top, lg, small) {
     if (S.mo == null) S.mo = X.nowI;
     let last = -1;
     const rows = X.mo.map(e => {
@@ -118,17 +125,17 @@
       return head + `<li class="mo k-${e.kind}${e.i > X.nowI ? ' fut' : ''}${open ? ' open' : ''}" data-row="${e.i}"><time>${short(e.date)}</time><i class="node"></i><div class="c"><button type="button" class="tle-h" data-mo="${e.i}" aria-expanded="${open}"><b>${esc(e.title)}</b>${count(e)}${guess(e)}${avs(e)}</button>${open ? `<div class="tl-body">${body(e)}</div>` : ''}</div></li>`;
     }).join('');
     const at = X.mo[S.mo], ph = at && X.phases[at.ph];
-    return `<div class="tle-top">${calendar(false)}<div class="tle-step">${nav()}<span class="where">${at ? `${S.mo + 1} of ${X.mo.length}${ph ? ' · ' + esc(ph.title) : ''}` : ''}</span>${legend()}</div></div><ol class="tlb tle">${rows}</ol>`;
+    return `<div class="tle-top${small ? ' small' : ''}">${top}<div class="tle-step">${nav()}<span class="where">${at ? `${S.mo + 1} of ${X.mo.length}${ph ? ' · ' + esc(ph.title) : ''}` : ''}</span>${lg}</div></div><ol class="tlb tle">${rows}</ol>`;
   }
 
-  /* F. Hybrid, one moment first: everything on one screen. Calendar across the top, every moment in a list at the left,
-     the picked moment large at the right. Nothing scrolls except the list. */
-  function F_() {
+  /* H and F. One moment first: everything on one screen. A strip across the top, every moment in a list at the left,
+     the picked moment large at the right. Nothing scrolls except the list. H puts the rail in the strip, F the calendar. */
+  function F_(top, lg) {
     if (S.mo == null || S.mo < 0) S.mo = X.nowI;
     let last = -1;
     const list = X.mo.map(e => { const p = X.phases[e.ph], head = p && e.ph !== last && e.kind !== 'finish' ? `<p class="ph">${esc(p.title)}</p>` : ''; last = e.ph;
       return head + `<button type="button" class="tlf-i k-${e.kind}${e.i > X.nowI ? ' fut' : ''}" data-mo="${e.i}" aria-pressed="${e.i === S.mo}"><time>${short(e.date)}</time><i class="node"></i><span class="t">${esc(e.title)}</span></button>`; }).join('');
-    return `${calendar(false)}<div class="tlf"><div class="tlf-list">${list}</div><div class="tlf-main"><div class="tle-step">${nav()}${legend()}</div>${stage(X.mo[S.mo])}</div></div>`;
+    return `${top}<div class="tlf"><div class="tlf-list">${list}</div><div class="tlf-main"><div class="tle-step">${nav()}${lg}</div>${stage(X.mo[S.mo])}</div></div>`;
   }
 
   /* B. Logbook: one line down the page from the first talk to the finish. Read it by scrolling. */
@@ -157,25 +164,27 @@
   /* D. One moment at a time: a real stepper. Earlier and Later walk the project as a story, starting at now. */
   function D() {
     if (S.mo == null || S.mo < 0) S.mo = X.nowI;
-    return `<div class="tld-rail">${X.mo.map(m => `<button type="button" class="k-${m.kind}${m.i > X.nowI ? ' fut' : ''}" data-mo="${m.i}" aria-pressed="${m.i === S.mo}" title="${tip(m)}" aria-label="${tip(m)}"></button>`).join('')}</div>${stage(X.mo[S.mo])}<div class="tld-nav">${nav()}</div>`;
+    return `${rail()}${stage(X.mo[S.mo])}<div class="tld-nav">${nav()}</div>`;
   }
 
   /* the switcher: a yellow bar that is plainly not part of the design under test */
   const bar = document.createElement('div'); bar.className = 'proto-bar'; app.appendChild(bar);
-  /* E only: a faint line on the calendar follows the logbook row at the top of the screen */
+  /* G and E: the strip marks the logbook row that is at the top of the screen */
   let tick = 0;
   function follow() {
     tick = 0;
-    const top = host.querySelector('.tle-top'), cur = host.querySelector('.tlc-cur'); if (!top || !cur || S.v !== 'E') return;
+    const top = host.querySelector('.tle-step'), cur = host.querySelector('.tlc-cur'); if (!top) return;
     const edge = top.getBoundingClientRect().bottom + 30, r = [...host.querySelectorAll('[data-row]')].find(el => el.getBoundingClientRect().bottom > edge);
-    if (r) { cur.hidden = false; cur.style.left = X.x(X.mo[+r.dataset.row].date) + '%'; }
+    if (!r) return;
+    if (cur) { cur.hidden = false; cur.style.left = X.x(X.mo[+r.dataset.row].date) + '%'; }
+    host.querySelectorAll('.tld-rail button').forEach(b => b.classList.toggle('cur', b.dataset.mo === r.dataset.row));
   }
-  addEventListener('scroll', () => { if (!tick && S.v === 'E' && app.dataset.view === 'timeline') tick = requestAnimationFrame(follow); }, { passive: true });
+  addEventListener('scroll', () => { if (!tick && app.dataset.view === 'timeline') tick = requestAnimationFrame(follow); }, { passive: true });
   function paint(keep) {
     const sc = host.querySelector('.tlc-scroll'), left = keep && sc ? sc.scrollLeft : null, li = host.querySelector('.tlf-list'), ltop = keep && li ? li.scrollTop : null;
     X = model();
     const cnt = k => X.mo.filter(m => m.kind === k).length;
-    host.innerHTML = `<ul class="tl-facts"><li>Started ${day(X.start)}</li><li>Day ${days(X.start, NOWD)} of ${days(X.start, X.end)}</li><li>Finish ${day(X.end)}, assumed</li><li>${S.meet ? `From ${cnt('meeting')} meeting notes and git` : 'From git only. No meeting notes found.'}</li></ul><div class="tl-v tl-${S.v}">${({ E, F: F_, B, C, D })[S.v]()}</div>`;
+    host.innerHTML = `<ul class="tl-facts"><li>Started ${day(X.start)}</li><li>Day ${days(X.start, NOWD)} of ${days(X.start, X.end)}</li><li>Finish ${day(X.end)}, assumed</li><li>${S.meet ? `From ${cnt('meeting')} meeting notes and git` : 'From git only. No meeting notes found.'}</li></ul><div class="tl-v tl-${S.v}">${({ G: () => E(rail(), railLegend(), true), H: () => F_(rail(), railLegend()), B, D, E: () => E(calendar(false), legend()), F: () => F_(calendar(false), legend()), C })[S.v]()}</div>`;
     const ns = host.querySelector('.tlc-scroll');
     if (ns) ns.scrollLeft = left != null ? left : Math.max(0, ns.scrollWidth * X.x(NOWD) / 100 - ns.clientWidth * 0.6);
     const nl = host.querySelector('.tlf-list'), on = nl && nl.querySelector('[aria-pressed="true"]');
@@ -205,14 +214,14 @@
   });
   host.addEventListener('click', e => {
     const b = e.target.closest('[data-mo], [data-step], [data-tf], [data-tjump]'); if (!b) return;
-    if (b.dataset.mo != null) { const i = +b.dataset.mo; S.reveal = !b.classList.contains('tle-h'); S.mo = S.v === 'E' && i === S.mo && !S.reveal ? -1 : i; }
+    if (b.dataset.mo != null) { const i = +b.dataset.mo; S.reveal = !b.classList.contains('tle-h'); S.reveal = S.reveal && !!host.querySelector('.tle'); S.mo = host.querySelector('.tle') && i === S.mo && !S.reveal ? -1 : i; }
     else if (b.dataset.step != null) { S.mo = Math.max(0, Math.min(X.mo.length - 1, (S.mo < 0 ? X.nowI : S.mo) + +b.dataset.step)); S.reveal = true; }
     else if (b.dataset.tf != null) S.filter = b.dataset.tf;
     else { const n = document.getElementById('tlb-now'); if (n) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); return; }
     paint(true);
   });
   paint();
-  /* the calendar can only scroll to now once its view is on screen */
-  new MutationObserver(() => { if (app.dataset.view === 'timeline' && host.querySelector('.tlc-scroll')) paint(); }).observe(app, { attributes: true, attributeFilter: ['data-view'] });
+  /* the page can only scroll to now once the Timeline view is on screen */
+  new MutationObserver(() => { if (app.dataset.view === 'timeline') paint(); }).observe(app, { attributes: true, attributeFilter: ['data-view'] });
 })();
 /* ===== end of prototype ===== */

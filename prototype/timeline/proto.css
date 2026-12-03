@@ -96,6 +96,14 @@
   .tld-rail .k-now { background: var(--accent); height: 40px; }
   .tld-rail .fut, .tld-rail .k-finish { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 19px; }
   .tld-rail button:hover { filter: brightness(1.35); }
+  .tld-rail .gap { margin-left: 9px; }
+  .tld-rail .cur { box-shadow: 0 5px 0 -1px var(--fg); }
+  .tld-rail .fut.cur { box-shadow: inset 0 0 0 1px var(--muted), 0 5px 0 -1px var(--fg); }
+  .tl-legend.rl span { align-items: flex-end; }
+  .tl-legend.rl i { display: inline-block; width: 7px; height: 9px; background: #3a3a3a; border-radius: 1px 1px 0 0; margin-bottom: 3px; }
+  .tl-legend.rl i.k-meeting { background: var(--fg); height: 15px; }
+  .tl-legend.rl i.k-milestone { background: var(--muted); height: 12px; }
+  .tl-legend.rl i.fut { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); height: 12px; }
   .tld-rail button:focus-visible, .tld-rail button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
   .tld-stage { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 12px; min-height: 250px; min-width: 0; }
   .tld-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--muted); }
@@ -134,7 +142,8 @@
   .tle .mo.open:not(.now) .c { background: var(--bg); border: 1px solid var(--fg); border-radius: var(--r-card); padding: 4px 6px 14px; margin: 4px 0; }
   .tle .mo.open .tl-body { padding: 6px 8px 0; }
   .tle .mo.open .tle-h b { color: var(--fg); font-weight: 600; }
-  @media (max-width: 700px) { #app { --tl-top: 136px; } .tle-top { display: contents; } .tle-step { position: sticky; top: var(--tl-top, 8px); z-index: 5; background: var(--card); padding: 8px 0; } .tle-step .tl-legend { display: none; } }
+  .tle-top.small { padding-top: 8px; }
+  @media (max-width: 700px) { #app { --tl-top: 136px; } .tle-top:not(.small) { display: contents; } .tle-top:not(.small) .tle-step { position: sticky; top: var(--tl-top, 8px); z-index: 5; background: var(--card); padding: 8px 0; } .tle-step .tl-legend { display: none; } }
 
   /* F. hybrid, one moment first */
   .tlf { display: grid; grid-template-columns: minmax(230px, 330px) minmax(0, 1fr); gap: 14px; align-items: start; }

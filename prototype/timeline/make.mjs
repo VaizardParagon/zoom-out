@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // PROTOTYPE, throwaway. Not part of the skill and never installed.
 // Question: what should the Timeline view of the system map look like?
-// Plan: four variants of one Timeline view, on a new "Timeline" tab in the real page's dock,
-// switched with ?variant=A|B|C|D and the yellow bar at the top. ?meetings=off shows the page
-// a project gets when it has no meeting notes.
+// Plan: five variants of one Timeline view, on a new "Timeline" tab in the real page's dock,
+// switched with ?variant=E|F|B|C|D and the yellow bar at the top. ?meetings=off shows the page
+// a project gets when it has no meeting notes. Round 1 dropped A, the phase stepper. E and F are
+// the round 2 hybrids of B, C and D.
 //
 // Run from the repo root:
 //   node prototype/timeline/make.mjs

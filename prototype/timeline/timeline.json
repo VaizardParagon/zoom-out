@@ -1,0 +1,38 @@
+{
+  "end": {
+    "date": "2026-12-18",
+    "basis": "5 of 12 features work in testing or live. Since 29 Oct about one feature a week has reached testing, so the other 7 need until mid-December.",
+    "target": { "date": "2027-03-01", "source": "First call, 20 Aug: online booking before the spring timetable." }
+  },
+  "phases": [
+    { "title": "First talks", "from": "2026-08-20" },
+    { "title": "Scope agreed", "from": "2026-08-27" },
+    { "title": "Building", "from": "2026-09-14" },
+    { "title": "Client testing", "from": "2026-11-30" },
+    { "title": "Go live", "from": "2026-12-14" }
+  ],
+  "codePhases": [
+    { "title": "Building", "from": "2026-09-18" },
+    { "title": "Finishing", "from": "2026-11-30" }
+  ],
+  "events": [
+    { "date": "2026-08-20", "kind": "meeting", "title": "First call with Tidewater", "who": ["Maya R", "Iris T"], "agreed": ["A website replaces phone bookings before the spring timetable.", "Staff get a ticket scanner at the ramp."], "source": "Meeting notes, 20 Aug" },
+    { "date": "2026-08-27", "kind": "meeting", "title": "Kickoff interview", "who": ["Maya R", "Sam K", "Iris T"], "agreed": ["Vouchers and kiosk printing are in the first release.", "Cabin selection was raised and not settled."], "source": "Kickoff interview" },
+    { "date": "2026-09-03", "kind": "meeting", "title": "Scope walk-through", "who": ["Maya R", "Iris T"], "agreed": ["Five areas: booking, payments, tickets, boarding, messages.", "Cards go through the payment provider. No cash handling."], "features": ["search-crossings", "card-payment", "e-ticket", "scan", "confirm-email"], "source": "Wayfinder map" },
+    { "date": "2026-09-10", "kind": "meeting", "title": "Booking screens review", "who": ["Maya R", "Lena O", "Iris T"], "agreed": ["Search shows the next three sailings first."], "features": ["search-crossings"], "source": "Meeting notes, 10 Sep" },
+    { "date": "2026-09-14", "kind": "milestone", "src": "meeting", "title": "Build starts", "note": "Agreed at the screens review on 10 Sep." },
+    { "date": "2026-09-24", "kind": "meeting", "title": "Demo: crossing search", "who": ["Maya R", "Iris T"], "agreed": [], "features": ["search-crossings"], "source": "Meeting notes, 24 Sep" },
+    { "date": "2026-10-08", "kind": "meeting", "title": "Staff session at the ramp", "who": ["Sam K", "Ramp crew"], "agreed": ["The scanner must work with no signal.", "A late sailing sends a text to every passenger on it."], "features": ["offline-scan", "delay-text"], "source": "Meeting notes, 8 Oct" },
+    { "date": "2026-10-15", "kind": "meeting", "title": "Demo: checkout with test cards", "who": ["Maya R", "Lena O", "Iris T"], "agreed": ["Tidewater opens the live payment account."], "features": ["card-payment"], "source": "Meeting notes, 15 Oct" },
+    { "date": "2026-10-22", "kind": "meeting", "title": "Call with the payment provider", "who": ["Lena O"], "agreed": [], "note": "The live account waits for Tidewater's bank details.", "features": ["card-payment"], "source": "Meeting notes, 22 Oct" },
+    { "date": "2026-10-29", "kind": "milestone", "src": "code", "title": "First passing test", "note": "tests/booking/vehicle_size.test.ts", "features": ["vehicle-size"] },
+    { "date": "2026-10-29", "kind": "meeting", "title": "Demo: vehicle size check", "who": ["Sam K", "Iris T"], "agreed": [], "features": ["vehicle-size"], "source": "Meeting notes, 29 Oct" },
+    { "date": "2026-11-04", "kind": "meeting", "title": "Client meeting", "who": ["Maya R", "Lena O", "Iris T"], "agreed": ["Add group booking for ten or more.", "Drop loyalty points.", "Refund rule for weather cancellations: still open."], "features": ["group-booking", "refunds"], "source": "Client meeting notes, 4 Nov" },
+    { "date": "2026-11-10", "kind": "milestone", "src": "code", "title": "First features seen working live", "note": "Build 4c1e9a0", "features": ["search-crossings", "confirm-email"] },
+    { "date": "2026-11-10", "kind": "meeting", "title": "Live check with Tidewater", "who": ["Maya R", "Iris T"], "agreed": [], "features": ["search-crossings", "confirm-email"], "source": "Meeting notes, 10 Nov" },
+    { "date": "2026-11-19", "kind": "forecast", "title": "Vouchers and scanning with no signal merged", "basis": "Both are open pull requests.", "features": ["vouchers", "offline-scan"] },
+    { "date": "2026-11-26", "kind": "forecast", "title": "Group booking planned and started", "basis": "Promised on 4 Nov. No plan and no code yet.", "features": ["group-booking"] },
+    { "date": "2026-12-03", "kind": "forecast", "title": "Tidewater tests a full booking on the live site", "basis": "Needs the live payment account switched on.", "features": ["card-payment"] },
+    { "date": "2026-12-14", "kind": "forecast", "title": "Passengers can book and pay", "basis": "Needs the refund rule from Tidewater.", "features": ["refunds"] }
+  ]
+}

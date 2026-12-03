@@ -79,6 +79,24 @@ test('when every feature works in testing the finish is the day that was seen', 
   assert.equal(f.date, '2026-11-15');
 });
 
+test('later refreshes keep the first finish date of the uninterrupted complete run', () => {
+  const map = small({ firstCommit: '2026-11-01' }, { updated: '2026-11-20' });
+  map.features.forEach(f => { f.status = 'tested'; });
+  const observations = [
+    tally('2026-11-01', 3, { tested: 3 }),
+    tally('2026-11-15', 3, { tested: 2, built: 1 }),
+    tally('2026-11-15', 3, { tested: 2, live: 1 }),
+    tally('2026-11-18', 3, { tested: 3 }),
+  ];
+  const timeline = buildTimeline(map, observations);
+  assert.equal(timeline.finish.date, '2026-11-15');
+  const finish = timeline.moments.find(m => m.kind === 'finish');
+  assert.equal(finish.date, '2026-11-15');
+  assert.ok(finish.i < timeline.nowI);
+  assert.equal(timeline.nodes.find(n => n.key === 'finish').state, 'past');
+  assert.equal(buildTimeline(map, observations.slice(0, 2)).finish.date, '2026-11-20');
+});
+
 test('a map with no timeline has no Timeline', () => {
   assert.equal(buildTimeline(small(undefined), []), null);
 });
@@ -273,6 +291,29 @@ function repo() {
   const patch = p => { writeFileSync(join(root, 'patch.json'), JSON.stringify(p)); return mapmjs('apply', 'patch.json'); };
   return { root, git, commit, mapmjs, read, patch };
 }
+
+test('future author dates keep the same week and wording on a rescan', () => {
+  const r = repo();
+  const monday = new Date();
+  monday.setUTCDate(monday.getUTCDate() + 15 - monday.getUTCDay());
+  const week = monday.toISOString().slice(0, 10);
+  const tuesday = new Date(monday);
+  tuesday.setUTCDate(tuesday.getUTCDate() + 1);
+  const date = tuesday.toISOString().slice(0, 10);
+  r.commit('code', date, 'Add passenger lookup');
+  const scan = r.mapmjs('scan');
+  assert.equal(scan.status, 0, scan.stderr);
+  const map = r.read();
+  assert.ok(map.updated < week);
+  assert.equal(map.timeline.firstCommit, date);
+  assert.deepEqual(map.timeline.weeks.map(w => [w.week, w.date]), [[week, date]]);
+  const patch = r.patch({ timeline: { weeks: { [week]: { title: 'Passenger lookup' } } } });
+  assert.equal(patch.status, 0, patch.stderr);
+  const again = r.mapmjs('scan');
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /WEEKS OF CODE THAT NEED A SUMMARY: none/);
+  assert.deepEqual(r.read().timeline.weeks.map(w => [w.week, w.date, w.title]), [[week, date, 'Passenger lookup']]);
+});
 
 test('the scan finds the first commit and one week of code per week, with who and which features', () => {
   const r = repo();

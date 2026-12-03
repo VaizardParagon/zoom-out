@@ -225,9 +225,9 @@ if (inGit) {
   if (firstCommit) tl.firstCommit = firstCommit;
   else delete tl.firstCommit;
   const byWeek = new Map();
-  history.forEach(({ name, email, date: when, sha, subject, files }) => {
+  history.forEach(({ name, email, date, sha, subject, files }) => {
     if (bot(name, email) || !files.some(f => !f.startsWith('system-map/'))) return;
-    const date = when > today ? today : when, key = monday(date);
+    const key = monday(date);
     const w = byWeek.get(key) || { week: key, date, commits: 0, who: new Set(), features: new Set(), subjects: [], shas: [] };
     if (date > w.date) w.date = date;
     w.commits++; w.who.add(person(name, email).name); w.subjects.push(subject || ''); w.shas.push(sha);

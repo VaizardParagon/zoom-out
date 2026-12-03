@@ -25,11 +25,20 @@ const LABEL = { meeting: 'Meeting', week: 'Week of code', milestone: 'Milestone'
 // The finish date the pace gives: how fast features have reached testing lately, carried forward over the ones left.
 // `history` is one tally per refresh, oldest first, as build.mjs reads it from the committed versions of the map.
 export function pacedFinish(history, now, current) {
-  const dates = new Map(history.filter(h => h.date <= now).map(h => [h.date, h]));
+  const observations = history.filter(h => h.date <= now);
+  const dates = new Map(observations.map(h => [h.date, h]));
   const pts = [...dates.values()].sort((a, b) => a.date.localeCompare(b.date));
   if (pts.length < 2) return { date: null, basis: 'Not enough history to work out a finish date because the map needs two refresh dates.' };
   const last = pts[pts.length - 1], snapshot = current || last, left = snapshot.total - done(snapshot);
-  if (left <= 0) return { date: snapshot.date, basis: `${snapshot.total === 1 ? 'The only feature works' : 'All ' + plural(snapshot.total, 'feature') + ' work'} in testing.` };
+  if (left <= 0) {
+    let date = snapshot.date;
+    for (let i = observations.length - 1; i >= 0; i--) {
+      const point = observations[i];
+      if (!point.total || done(point) < point.total) break;
+      date = point.date;
+    }
+    return { date, basis: `${snapshot.total === 1 ? 'The only feature works' : 'All ' + plural(snapshot.total, 'feature') + ' work'} in testing.` };
+  }
   // The pace of the last four weeks, or of the last two refreshes when the four weeks hold only one.
   const recent = pts.filter(h => Date.parse(last.date) - Date.parse(h.date) <= 28 * DAY);
   const first = recent.length > 1 ? recent[0] : pts[pts.length - 2];
@@ -95,7 +104,7 @@ export function buildTimeline(M, committed = []) {
   const nodes = []; let cur = null;
   moments.forEach(m => {
     if (m.kind === 'now') { cur = null; nodes.push({ key: 'now', title: 'Now', desc: long(now), state: 'now', single: item(m), items: [] }); return; }
-    if (m.kind === 'finish') { cur = null; nodes.push({ key: 'finish', title: 'Finish', desc: `${long(m.date)} · assumption`, state: 'future', single: item(m), items: [] }); return; }
+    if (m.kind === 'finish') { cur = null; nodes.push({ key: 'finish', title: 'Finish', desc: `${long(m.date)} · assumption`, state: m.i < nowI ? 'past' : 'future', single: item(m), items: [] }); return; }
     if (m.kind === 'phase') { cur = null; nodes.push({ key: 'phase', title: m.title, desc: m.when, state: 'future', single: item(m), items: [] }); return; }
     const later = m.i > nowI;
     if (!cur || cur.ph !== m.ph) { cur = { key: 'p' + m.i, state: later ? 'future' : 'past', ph: m.ph, mo: [] }; nodes.push(cur); }
